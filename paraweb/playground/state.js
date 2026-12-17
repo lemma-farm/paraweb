@@ -69,7 +69,9 @@ function v3Scene() {
 }
 
 export function defaultScene() {
-  return v3Scene();
+  const scene = v3Scene();
+  scene.params.gravity = 0;
+  return scene;
 }
 
 function defaultView() {
