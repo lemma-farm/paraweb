@@ -1,4 +1,5 @@
 import { deflateSync, inflateSync } from 'fflate';
+import { maxDrawnSpeed, maxVelocityComponent } from './velocity-arrows.js';
 
 const modes = ['initial', 'velocity'];
 const maxBytes = 32768;
@@ -33,14 +34,34 @@ export function toE4M3(value) {
   }
   return lo | (value < 0 || Object.is(value, -0) ? 128 : 0);
 }
+// Two bytes store speed and one of 256 headings; the record tag distinguishes
+// these from earlier links whose two bytes encoded Cartesian components.
+function velocityCodes([x, y], scale) {
+  const magnitude = Math.min(maxDrawnSpeed, Math.hypot(x, y) / scale);
+  const ax = Math.abs(x), ay = Math.abs(y);
+  const turn = ax + ay ? Math.round(64 * ay / (ax + ay)) : 0;
+  const heading = x < 0 ? (y < 0 ? 128 + turn : 128 - turn) : (y < 0 ? 256 - turn : turn);
+  return [toE4M3(magnitude), heading % 256, 'polar'];
+}
+function decodeVelocity([speedCode, heading], scale) {
+  if (speedCode > 126 || !Number.isInteger(heading) || heading < 0 || heading > 255)
+    throw Error('Invalid velocity speed or direction.');
+  const speed = fromE4M3(speedCode) * scale;
+  const y = heading % 64, x = 64 - y;
+  const length = Math.sqrt(x * x + y * y);
+  const [dx, dy] = [[x, y], [-y, x], [-x, -y], [y, -x]][heading >> 6];
+  return [(dx / length) * speed || 0, (dy / length) * speed || 0];
+}
 function decodeVector(scene, mode, i, codes, scale) {
-  if (!modes.includes(mode) || !Number.isInteger(i) || i < 0 || i >= scene.rest.length || codes.length !== 2)
+  const polar = mode === 'velocity' && codes.length === 3 && codes[2] === 'polar';
+  if (!modes.includes(mode) || !Number.isInteger(i) || i < 0 || i >= scene.rest.length || (codes.length !== 2 && !polar))
     throw Error('Invalid packed node vector.');
-  const value = codes.map((code, k) => {
+  const value = polar ? decodeVelocity(codes, scale) : codes.map((code, k) => {
     const component = fromE4M3(code) * scale;
     return mode === 'initial' ? scene.rest[i][k] + component : component;
   });
-  if (value.some((v) => !Number.isFinite(v) || Math.abs(v) > maxCoordinate))
+  const limit = mode === 'velocity' ? maxVelocityComponent : maxCoordinate;
+  if (value.some((v) => !Number.isFinite(v) || Math.abs(v) > limit))
     throw Error('This multiplier puts a node or velocity outside the editor range.');
   return value;
 }
@@ -49,7 +70,9 @@ function vectors(scene, mode) {
 }
 export function setDragVector(scene, mode, i, value) {
   const scale = (mode === 'velocity' ? scene.velocityMultiplier : scene.dragScale) ?? 1;
-  const codes = value.map((v, k) => toE4M3((mode === 'initial' ? v - scene.rest[i][k] : v) / scale));
+  const codes = mode === 'velocity'
+    ? velocityCodes(value, scale)
+    : value.map((v, k) => toE4M3((v - scene.rest[i][k]) / scale));
   const decoded = decodeVector(scene, mode, i, codes, scale);
   scene.dragData ??= {};
   (scene.dragData[mode] ??= {})[i] = codes;
@@ -81,7 +104,7 @@ export function setVelocityMultiplier(scene, value) {
     const codes = scene.dragData?.velocity?.[i];
     if (codes) return decodeVector(scene, 'velocity', i, codes, value);
     const updated = vector.map((v) => v * (value / old));
-    if (updated.some((v) => !Number.isFinite(v) || Math.abs(v) > maxCoordinate))
+    if (updated.some((v) => !Number.isFinite(v) || Math.abs(v) > maxVelocityComponent))
       throw Error('This multiplier puts a velocity outside the editor range.');
     return updated;
   });
@@ -165,7 +188,7 @@ function restorePoints(changes, base) {
 
 // Hex payload: codec byte (raw/DEFLATE), followed by little-endian header length,
 // UTF-8 header of sparse edits against the v3 defaults, and three bytes per drag
-// (node+field, E4M3 x, E4M3 y). Raw is useful for short links.
+// (node and format tag, then either E4M3 x/y or E4M3 speed and heading).
 export function packState(scene, view, defaults, baseView) {
   const h = {};
   if (scene.backend !== defaults.backend) h.b = scene.backend;
@@ -194,7 +217,8 @@ export function packState(scene, view, defaults, baseView) {
       );
       if (!same(value, vectors(scene, mode)[index]))
         throw Error('Drag values differ from their stored coordinates.');
-      tail.push((kind << 7) | Number(index), ...codes);
+      const format = codes[2] === 'polar' ? 64 : 0;
+      tail.push((kind << 7) | format | Number(index), codes[0], codes[1]);
     }
   if (header.length + tail.length + 2 > maxBytes)
     throw Error('This scene exceeds the share-link size limit.');
@@ -240,8 +264,9 @@ export function unpackState(hex, defaults, baseView) {
   }
   for (let j = end; j < raw.length; j += 3) {
     const mode = modes[raw[j] >> 7],
-      i = raw[j] & 127,
+      i = raw[j] & 63,
       codes = [raw[j + 1], raw[j + 2]];
+    if (raw[j] & 64) codes.push('polar');
     const p = decodeVector(
       scene,
       mode,

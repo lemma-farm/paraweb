@@ -1,3 +1,4 @@
+import { maxDrawnSpeed, maxVelocityComponent } from './velocity-arrows.js';
 import './style.css';
 import { renderSearchLine } from './search-line.js';
 import { highlightBounds, newtonPaths, newtonPose } from './newton-path.js';
@@ -213,6 +214,11 @@ function invalidate() {
 }
 function updateCoordinates() {
   const p = pointArray()[selected];
+  const limit = mode === 'velocity' ? maxVelocityComponent : 100000;
+  for (const id of ['x', 'y']) {
+    $(id).min = -limit;
+    $(id).max = limit;
+  }
   $('x').value = p?.[0] ?? '';
   $('y').value = p?.[1] ?? '';
   const locked =
@@ -267,6 +273,9 @@ function refresh() {
     $(id + '-value').textContent = scale + '×';
     $(id).setAttribute('aria-valuetext', scale + '×');
   }
+  const maximumSpeed = maxDrawnSpeed * (scene.velocityMultiplier ?? 1);
+  $('velocity-multiplier-note').textContent =
+    'An arrow reaching the edge sets ' + maximumSpeed + ' mesh units/s. Arrow length uses a logarithmic scale.';
   $('pin').disabled = selected < 0;
   $('pin').checked = scene.pinned.includes(selected);
   $('vertex').replaceChildren(
@@ -405,11 +414,12 @@ function refreshReplay() {
       : '';
 }
 function moveVertex(i, value, dragged = false) {
+  const limit = mode === 'velocity' ? maxVelocityComponent : 100000;
   if (
     i < 0 ||
-    !value.every((x) => Number.isFinite(x) && Math.abs(x) <= 100000)
+    !value.every((x) => Number.isFinite(x) && Math.abs(x) <= limit)
   ) {
-    status('Enter coordinates and velocities between −100000 and 100000.');
+    status('Enter values between −' + limit + ' and ' + limit + '.');
     return;
   }
   if (mode === 'rest') {

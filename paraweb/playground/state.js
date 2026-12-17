@@ -1,3 +1,4 @@
+import { maxVelocityComponent } from './velocity-arrows.js';
 import { inflateSync } from 'fflate';
 import { packState, unpackState } from './packed-state.js';
 
@@ -81,12 +82,13 @@ function checkScene(scene) {
   if (!backends.includes(scene.backend)) throw new Error('Unknown solver backend.');
   const count = scene.rest?.length;
   for (const points of [scene.rest, scene.initial, scene.velocities]) {
+    const limit = points === scene.velocities ? maxVelocityComponent : 1e5;
     if (
       !Array.isArray(points) ||
       points.length !== count ||
       count > 24 ||
       !points.every(
-        (p) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e5),
+        (p) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v) && Math.abs(v) <= limit),
       )
     ) {
       throw new Error('Invalid node coordinates or velocities.');

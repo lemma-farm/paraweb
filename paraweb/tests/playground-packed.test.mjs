@@ -38,9 +38,25 @@ test('hex scene preserves quantized drag vectors, typed coordinates, scale and r
 });
 test('invalid range change is atomic and corrupt payloads report an error', () => {
   const scene = defaultScene();
-  setDragVector(scene, 'velocity', 0, [448, 0]);
+  scene.velocities[0] = [100000, 0];
   const before = structuredClone(scene);
   assert.throws(() => setVelocityMultiplier(scene, 4096));
   assert.deepEqual(scene, before);
   assert.ok(readState('#ipc3=01ffffee').warning);
+});
+
+test('full-length velocity has the same maximum speed at any heading, on the wire and in the solver', () => {
+  for (const dir of [[1, 0], [1, 1], [-3, 5], [-1, -7], [4, -1]]) {
+    const scene = defaultScene();
+    const length = Math.hypot(...dir);
+    setDragVector(scene, 'velocity', 0, dir.map(x => 448 * x / length));
+    setVelocityMultiplier(scene, 4096);
+    assert.ok(Math.abs(Math.hypot(...scene.velocities[0]) - 448 * 4096) < 1e-9);
+    assert.deepEqual(readState(encodeState(scene, view)).scene, scene);
+  }
+  const old = defaultScene();
+  old.dragData = { velocity: { 0: [0x7e, 0xfe] } };
+  old.velocities[0] = [448, -448];
+  const restored = readState(encodeState(old, view));
+  assert.deepEqual(restored.scene, old);
 });

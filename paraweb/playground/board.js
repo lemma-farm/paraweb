@@ -1,5 +1,5 @@
-// Scene velocities are already multiplied for the solver. Draw and pick in brush units.
-const arrowScale = scene => 0.22 / (scene.velocityMultiplier ?? 1);
+import { velocityTip, velocityAtTip } from './velocity-arrows.js';
+
 const emptyColor = '#f7f9f4';
 
 export function createBoard(canvas, current, onPick, onDrag, onRelease) {
@@ -15,12 +15,15 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       (center[1] - y) * pixels + canvas.clientHeight / 2,
     ];
   }
+  function toWorld([x, y]) {
+    return [
+      (x - canvas.clientWidth / 2) / pixels + center[0],
+      center[1] - (y - canvas.clientHeight / 2) / pixels,
+    ];
+  }
   function pointer(event) {
     const rect = canvas.getBoundingClientRect();
-    return [
-      (event.clientX - rect.left - rect.width / 2) / pixels + center[0],
-      center[1] - (event.clientY - rect.top - rect.height / 2) / pixels,
-    ];
+    return toWorld([event.clientX - rect.left, event.clientY - rect.top]);
   }
   function stroke(a, b, color, width = 1, dash = []) {
     const [x, y] = toScreen(a),
@@ -72,15 +75,14 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     ctx.setLineDash([]);
   }
   function endpoint(scene, i) {
-    return scene.initial[i].map(
-      (p, d) => p + arrowScale(scene) * scene.velocities[i][d],
-    );
+    return toWorld(velocityTip(
+      toScreen(scene.initial[i]), scene.velocities[i], scene.velocityMultiplier ?? 1,
+      canvas.clientWidth, canvas.clientHeight,
+    ));
   }
   function fit() {
     const { scene, result, mode, paths } = current();
     let points = [...scene.rest, ...scene.initial];
-    if (mode === 'velocity')
-      points = points.concat(scene.initial.map((_, i) => endpoint(scene, i)));
     if (mode === 'replay' && result)
       for (const step of result.steps) points = points.concat(step.positions);
     for (const path of paths) points = points.concat(path.start, path.end, path.extension ?? []);
@@ -314,8 +316,9 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       { mode, scene } = current();
     const value =
       mode === 'velocity'
-        ? p.map(
-            (x, d) => (x - scene.initial[dragging.vertex][d]) / arrowScale(scene),
+        ? velocityAtTip(
+            toScreen(scene.initial[dragging.vertex]), toScreen(p), scene.velocityMultiplier ?? 1,
+            canvas.clientWidth, canvas.clientHeight,
           )
         : p;
     onDrag(
