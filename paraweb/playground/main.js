@@ -200,6 +200,7 @@ function halt() {
 }
 function invalidate() {
   halt();
+  $('share-status').textContent = '';
   if (job) {
     job.cancel();
     job = null;
@@ -298,6 +299,7 @@ function refresh() {
   for (const name of Object.keys(labels))
     $('param-' + name).value = scene.params[name];
   $('param-collision').checked = scene.params.collision;
+  $('collision-parameters').hidden = !scene.params.collision;
   $('backend').value = scene.backend;
   const parity = result?.parity;
   $('parity-status').hidden = !parity;
@@ -309,7 +311,7 @@ function refresh() {
         : 'The solver traces differ.');
     $('parity-status').classList.toggle('mismatch', !parity.equal);
   }
-  $('run').disabled = Boolean(job);
+  $('run-header').disabled = $('run').disabled = Boolean(job);
   $('cancel').hidden = !job;
   $('replay-panel').hidden = mode !== 'replay' || !result;
   if (mode === 'replay' && result) refreshReplay();
@@ -640,7 +642,8 @@ for (const [name, label] of Object.entries(labels)) {
     input.max = limits[1];
   }
   wrapper.append(label, input);
-  $('parameters').append(wrapper);
+  const group = ['groundY', 'dHat', 'kappa'].includes(name) ? 'collision-parameters' : 'parameters';
+  $(group).append(wrapper);
   input.onchange = () => {
     if (!input.checkValidity() || !Number.isFinite(input.valueAsNumber)) {
       input.reportValidity();
@@ -674,14 +677,7 @@ for (const [id, setScale] of [
     persist();
   };
 }
-const collisionLabel = document.createElement('label');
-collisionLabel.className = 'check';
-collisionLabel.style.display = 'flex';
-const collision = document.createElement('input');
-collision.type = 'checkbox';
-collision.id = 'param-collision';
-collisionLabel.append(collision, 'Collision');
-$('parameters').prepend(collisionLabel);
+const collision = $('param-collision');
 collision.onchange = () => {
   invalidate();
   scene.params.collision = collision.checked;
@@ -789,6 +785,7 @@ $('trace-play').onclick = () => {
 };
 async function run(restoreView = null) {
   halt();
+  $('share-status').textContent = '';
   job?.cancel();
   result = null;
   range = newtonRange = highlight = null;
@@ -868,7 +865,7 @@ async function run(restoreView = null) {
     }
   }
 }
-$('run').onclick = () => run();
+$('run-header').onclick = $('run').onclick = () => run();
 $('cancel').onclick = () => {
   job?.cancel();
   job = null;
@@ -876,23 +873,39 @@ $('cancel').onclick = () => {
   refresh();
   persist();
 };
-$('share').onclick = async () => {
-  const url = persist();
+async function copySceneLink(url, message) {
   try {
     await navigator.clipboard.writeText(url);
-    status('Scene link copied.');
+    $('share-status').textContent = message;
   } catch {
     window.prompt('Copy this scene link', url);
   }
+}
+$('share').onclick = () => {
+  $('share-status').textContent = '';
+  const url = persist();
+  if (result || savedReplay) return copySceneLink(url, 'Scene link copied.');
+  $('share-reason').textContent = job
+    ? 'The simulation is still running. You can wait for the results or copy a link to the current inputs.'
+    : 'These inputs have no matching simulation results. Run the simulation first, or copy a draft link.';
+  $('copy-draft').onclick = () => {
+    $('share-warning').close();
+    copySceneLink(url, 'Draft link copied.');
+  };
+  $('share-warning').showModal();
 };
 function restore() {
   halt();
+  $('share-warning').close();
   job?.cancel();
   job = null;
   result = null;
   const state = readState();
   scene = state.scene;
   const v = state.view ?? {};
+  $('share-status').textContent = v.savedReplay === false && v.mode !== 'replay'
+    ? 'This scene has no saved run. Select Run simulation to see its results.'
+    : '';
   savedReplay = v.savedReplay === true;
   mode = modes.includes(v.mode) && v.mode !== 'replay' ? v.mode : 'rest';
   selected = scene.rest.length

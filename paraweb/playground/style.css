@@ -59,6 +59,34 @@ header {
 }
 .title-row {
   margin-top: 5px;
+  flex-wrap: wrap;
+}
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.header-actions .primary {
+  width: auto;
+}
+#share-status:not(:empty) {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.88rem;
+}
+#share-warning {
+  max-width: min(26rem, calc(100% - 2rem));
+  padding: 20px;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+}
+#share-warning::backdrop {
+  background: rgb(17 39 40 / 35%);
+}
+#share-warning p {
+  margin: 8px 0 16px;
 }
 h1 {
   font-size: clamp(2rem, 4vw, 3rem);
@@ -243,6 +271,11 @@ select {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 12px;
+}
+.collision-settings {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
 }
 summary {
   cursor: pointer;
