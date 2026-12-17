@@ -1,0 +1,29 @@
+# Native PolyFEM trajectory reference
+
+The fixtures record native PolyFEM VTU displacements sampled at all three P1 vertices, converted to world positions and reordered to match the browser mesh. Both cases use eight implicit Euler steps of 0.025, a lumped mass matrix, density 1 and a logarithmic neo-Hookean material with explicit plane-strain Lamé coefficients derived from E = 90 and ν = 0.3. Gravity and friction are zero.
+
+- **Clamped triangle.** Two base vertices are fixed. The free apex starts at velocity (0.7, −2.5), producing combined shear and compression.
+- **Ground impact.** The whole triangle starts 0.15 units above the ground at vertical velocity −2. A long stationary triangular obstacle presents a single horizontal edge under the sheet. The activation distance is 0.08. The browser's normalized barrier uses stiffness 200. Its dimensional multiplier for the native squared-distance barrier is 200 / 0.08² = 31250. The lower vertices enter the barrier region and rebound.
+
+The JSON contains one frame at t = 0 and one frame after every step. Each frame stores native coordinates and the maximum absolute difference in any coordinate against the compact JavaScript solver at generation time. The comparison test checks every coordinate of each compact backend using absolute tolerance 10⁻⁶ in mesh units. This comparison covers trajectories for the two specified discretizations. The native sparse and browser dense solvers can take different directions and line searches.
+
+From the project root, regenerate using the native CLI at commit `76205bfd1247570abbb9e552347b8b44cc62b0b2` and the project environment.
+
+```bash
+./.polyfem-env/bin/python paraweb/tests/reference/generate.py --keep-inputs .tools/playground-check/native
+node --test paraweb/tests/reference/polyfem.test.mjs
+```
+
+The optional `--keep-inputs` directory receives each mesh, `input.json`, solver log and native VTU frames. Supply `--binary` to select another PolyFEM executable built at the reference revision.
+
+## Upstream WebAssembly against the native CLI
+
+The separate `polyfem-upstream.json` uses identical, adapter-generated JSON/OBJ inputs for the desktop executable and the browser build. It records every native vertex position from VTU and every accepted step length from the native SparseNewton/Armijo log. The test compares these against the upstream WebAssembly module's instrumented solver events.
+
+Two additional cases exercise interactions between the mesh editor and the solver. A faster impact crosses the floor on its unconstrained Newton step and activates the native continuous collision bound. A disconnected mesh has a displaced fixed interior vertex, independent nodal initial fields and a freely falling island at density 3.7. The generator verifies the fixed vertex and the island's analytic implicit Euler gravity trajectory at every frame.
+
+```bash
+./.polyfem-env/bin/python paraweb/tests/reference/generate_upstream.py --keep-inputs .tools/playground-check/native-upstream
+paraweb/polyfem-wasm/build.sh
+node --test paraweb/tests/reference/upstream.test.mjs
+```

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#183c43" />
+    <title>IPC playground · ParaWeb</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="back" href="https://github.com/lemma-farm/ipc-playground">GitHub repository</a>
+        <div class="title-row">
+          <h1>IPC playground</h1>
+          <button id="share" type="button">Copy scene link</button>
+        </div>
+      </header>
+      <div class="workspace">
+        <section class="drawing" aria-label="Mesh editor">
+          <nav class="modes" aria-label="Editor mode">
+            <button data-mode="rest" aria-pressed="true">Resting</button>
+            <button data-mode="initial" aria-pressed="false">Initial</button>
+            <button data-mode="velocity" aria-pressed="false">Velocity</button>
+            <button data-mode="replay" aria-pressed="false" disabled>
+              Replay
+            </button>
+            <button
+              data-mode="source"
+              aria-pressed="false"
+              aria-controls="source-panel"
+            >
+              C/C++ source
+            </button>
+          </nav>
+          <h2 id="editor-heading">Create new initial data</h2>
+          <section
+            id="source-panel"
+            aria-label="C/C++ source and provenance"
+            hidden
+          ></section>
+          <div class="artboard">
+            <canvas
+              id="canvas"
+              aria-label="Interactive mesh. Use the vertex inspector to edit exact coordinates."
+            ></canvas>
+            <div class="viewport-controls">
+              <button id="zoom-out" aria-label="Zoom out">−</button
+              ><button id="fit">Fit</button
+              ><button id="zoom-in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div class="caption">
+            <span id="hint"></span><span id="size"></span>
+          </div>
+        </section>
+        <aside class="inspector">
+          <section id="mesh-panel">
+            <h2>Mesh</h2>
+            <div class="tool-row" id="tools">
+              <button data-tool="move" aria-pressed="true">Move</button>
+              <button data-tool="add" aria-pressed="false">Add vertex</button>
+              <button data-tool="face" aria-pressed="false">
+                Add triangle
+              </button>
+              <button data-tool="remove-face" aria-pressed="false">
+                Remove triangle
+              </button>
+              <button id="cancel-face" hidden>Cancel triangle</button>
+            </div>
+            <div id="initial-tools" class="tool-row" hidden>
+              <button data-initial-tool="move" aria-pressed="true">Move</button>
+              <button data-initial-tool="pin" aria-pressed="false">
+                Pin / unpin
+              </button>
+            </div>
+            <label class="stack">Vertex<select id="vertex"></select></label>
+            <label id="drag-scale-label" class="stack" hidden>
+              <span
+                >Initial offset scale
+                <output id="drag-scale-value">1×</output></span
+              >
+              <input
+                id="drag-scale"
+                type="range"
+                min="-12"
+                max="12"
+                value="0"
+                step="1"
+                aria-describedby="drag-scale-note"
+              />
+              <small id="drag-scale-note"
+                >Scales dragged offsets from the resting positions.</small
+              >
+            </label>
+            <label id="velocity-multiplier-label" class="stack" hidden>
+              <span
+                >Velocity multiplier
+                <output id="velocity-multiplier-value">1×</output></span
+              >
+              <input
+                id="velocity-multiplier"
+                type="range"
+                min="-12"
+                max="12"
+                value="0"
+                step="1"
+                aria-describedby="velocity-multiplier-note"
+              />
+              <small id="velocity-multiplier-note"
+                >Scales every velocity, including values entered by hand.</small
+              >
+            </label>
+            <div class="pair">
+              <label
+                ><span id="x-label">X position</span
+                ><input
+                  id="x"
+                  type="number"
+                  step="any"
+                  min="-100000"
+                  max="100000" /></label
+              ><label
+                ><span id="y-label">Y position</span
+                ><input
+                  id="y"
+                  type="number"
+                  step="any"
+                  min="-100000"
+                  max="100000"
+              /></label>
+            </div>
+            <label class="check" id="pin-label"
+              ><input id="pin" type="checkbox" /> Fixed vertex</label
+            >
+            <div class="mesh-actions">
+              <button class="text-btn" id="remove">Remove vertex</button
+              ><button class="text-btn" id="clear">Clear mesh</button>
+            </div>
+          </section>
+          <section>
+            <details id="settings">
+              <summary>Solver parameters</summary>
+              <div id="parameters" class="parameters"></div>
+            </details>
+          </section>
+          <section class="actions">
+            <label class="stack backend-label"
+              >Solver backend
+              <select id="backend">
+                <option value="polyfem">PolyFEM (WebAssembly)</option>
+                <option value="polyfem-js">PolyFEM (JavaScript)</option>
+                <option value="polyfem-compare">
+                  Compare PolyFEM Wasm and JS
+                </option>
+                <option value="wasm">Compact C (WebAssembly)</option>
+                <option value="js">Compact JavaScript</option>
+                <option value="compare">Compare compact C and JS</option>
+              </select>
+            </label>
+            <button id="run" class="primary">Run simulation</button
+            ><button id="cancel" hidden>Cancel run</button>
+            <div id="status" role="status"></div>
+            <output id="parity-status" aria-live="polite" hidden></output>
+          </section>
+        </aside>
+        <section
+          id="replay-panel"
+          class="timeline"
+          hidden
+          aria-label="Simulation replay"
+        >
+          <div class="timeline-title">
+            <h2>Simulation replay</h2>
+            <output id="time"></output>
+          </div>
+          <div class="track">
+            <button id="play">Play steps</button
+            ><label for="step">Time step</label
+            ><input id="step" type="range" min="0" value="0" step="1" /><output
+              id="step-value"
+            ></output>
+          </div>
+          <div class="trace">
+            <div>
+              <h3>Newton and line search</h3>
+              <span id="trace-hint"></span>
+            </div>
+            <div class="trace-controls">
+              <button id="trace-play">Play search</button
+              ><label>Newton iteration<select id="iteration"></select></label
+              ><label>Line-search trial<select id="trial"></select></label>
+            </div>
+            <div id="trace-summary"></div>
+            <div id="convergence"></div>
+            <div id="search-line" hidden></div>
+            <div id="legend" class="legend">
+              <span class="base">Newton iterate</span
+              ><span class="line">Newton direction</span
+              ><span class="candidate">Trial shape</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

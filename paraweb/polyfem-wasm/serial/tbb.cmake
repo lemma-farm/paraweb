@@ -1,0 +1,12 @@
+# Single-worker scheduler for a browser module without shared memory.
+if(NOT TARGET TBB::tbb)
+    set(_serial_dir "${CMAKE_BINARY_DIR}/serial-tbb")
+    file(MAKE_DIRECTORY "${_serial_dir}/tbb")
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/serial.hpp" "${_serial_dir}/tbb/serial.hpp" COPYONLY)
+    foreach(_header blocked_range blocked_range2d combinable enumerable_thread_specific global_control info parallel_for parallel_for_each parallel_reduce parallel_sort partitioner task_arena task_scheduler_observer tbb)
+        file(GENERATE OUTPUT "${_serial_dir}/tbb/${_header}.h" CONTENT "#include \"serial.hpp\"\n")
+    endforeach()
+    add_library(TBB::tbb INTERFACE IMPORTED GLOBAL)
+    set_target_properties(TBB::tbb PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${_serial_dir}")
+    include_directories(BEFORE "${_serial_dir}")
+endif()

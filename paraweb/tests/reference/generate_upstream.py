@@ -1,0 +1,97 @@
+"""Generate desktop PolyFEM traces using exactly the web adapter's CLI input files."""
+import argparse
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+from generate import HERE, ROOT, REVISION, fixture, native_frames
+
+
+def write_translated_inputs(folder, scene):
+    script = """import {polyfemFiles} from './playground/polyfem-input.js';
+const scene = JSON.parse(await new Response(process.stdin).text());
+console.log(JSON.stringify(polyfemFiles(scene)));"""
+    run = subprocess.run(["node", "--input-type=module", "-e", script],
+                         cwd=ROOT / "paraweb", input=json.dumps(scene), text=True,
+                         stdout=subprocess.PIPE, check=True)
+    for name, content in json.loads(run.stdout).items():
+        (folder / name).write_text(content)
+    return folder / "input.json"
+
+
+def disconnected_patch():
+    scene = fixture(False)
+    scene["params"].update(steps=5, gravity=9.81, density=3.7)
+    scene.update({
+        "rest": [[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5], [2, 0], [3, 0], [2.5, 1]],
+        "initial": [[0.03, 0.01], [1.04, -0.01], [1.01, 1.02], [-0.03, 0.99],
+                    [0.53, 0.55], [2.11, -0.02], [3.11, -0.02], [2.61, 0.98]],
+        "velocities": [[0.2, 0.3], [-0.1, -0.3], [0.08, 0.9], [-0.7, -0.46],
+                       [0, 0], [0.7, -0.4], [0.7, -0.4], [0.7, -0.4]],
+        "triangles": [[2, 3, 4], [1, 2, 4], [5, 6, 7], [0, 1, 4], [3, 0, 4]],
+        "pinned": [4],
+    })
+    return scene
+
+
+def check_detached_motion(scene, frames):
+    # The detached triangle translates rigidly with the backward-Euler gravity trajectory.
+    dt = scene["params"]["dt"]
+    gravity = np.array([0, -scene["params"]["gravity"]])
+    for frame in frames:
+        step = frame["step"]
+        predicted = (np.array(scene["initial"][5:]) + step * dt * np.array(scene["velocities"][5:])
+                     + step * (step + 1) / 2 * dt**2 * gravity)
+        np.testing.assert_allclose(frame["positions"][5:], predicted, rtol=0, atol=1e-10)
+        np.testing.assert_allclose(frame["positions"][4], scene["initial"][4], rtol=0, atol=1e-12)
+
+
+def record_alphas(folder, frames):
+    choices = [[]]
+    pending = []
+    for line in (folder / "native.log").read_text().splitlines():
+        if "Line search finished" in line:
+            pending.append(float(re.search(r"final_step_size=([^)]+)", line).group(1)))
+        elif "[SparseNewton][Armijo] Finished:" in line:
+            expected = int(re.search(r"\(iters=(\d+)", line).group(1))
+            if len(pending) != expected:
+                raise RuntimeError(f"Native trace has {len(pending)} accepted alphas for {expected} iterations")
+            choices.append(pending)
+            pending = []
+    for frame, alphas in zip(frames, choices, strict=True):
+        frame["acceptedAlphas"] = alphas
+
+
+def generate(binary, workspace, target):
+    impact = fixture(True)
+    impact["params"]["dt"] = 0.055
+    impact["velocities"] = [[0, -4]] * 3
+    scenes = [("clamped-triangle", fixture(False)), ("ground-impact", fixture(True)),
+              ("ccd-ground-impact", impact), ("interior-pin-and-detached-island", disconnected_patch())]
+    cases = []
+    for name, scene in scenes:
+        scene["backend"] = "polyfem"
+        folder = workspace / name
+        frames = native_frames(binary, folder, scene, write_translated_inputs)
+        record_alphas(folder, frames)
+        if name == "interior-pin-and-detached-island":
+            check_detached_motion(scene, frames)
+        if name == "ccd-ground-impact":
+            assert any(a < 1 for f in frames for a in f["acceptedAlphas"])
+        cases.append({"id": name, "scene": scene, "frames": frames})
+        print(f"{name}: {len(frames)-1} steps, {sum(len(f['acceptedAlphas']) for f in frames)} native directions")
+    target.write_text(json.dumps({"revision": REVISION, "cases": cases}, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=ROOT / ".tools/polyfem-build/PolyFEM_bin")
+    parser.add_argument("--keep-inputs", type=Path)
+    parser.add_argument("--output", type=Path, default=HERE / "polyfem-upstream.json")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as temporary:
+        generate(args.binary.resolve(), (args.keep_inputs or Path(temporary)).resolve(), args.output)

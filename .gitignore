@@ -1,0 +1,4 @@
+/.tools/
+/paraweb/node_modules/
+/paraweb/dist/
+__pycache__/

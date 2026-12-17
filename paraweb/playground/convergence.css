@@ -1,0 +1,168 @@
+.convergence {
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--rule, #d6dfdb);
+  padding-top: 1rem;
+}
+.convergence h3 {
+  margin: 0 0 0.65rem;
+}
+.convergence .cv-range-label,
+.convergence .cv-key {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 0.79rem;
+}
+.convergence .cv-values {
+  font-variant-numeric: tabular-nums;
+  color: #29554e;
+}
+.convergence .cv-slider {
+  position: relative;
+  height: 32px;
+}
+.convergence .cv-track {
+  position: absolute;
+  inset: 14px 8px auto;
+  height: 4px;
+  background: #d9e3de;
+  border-radius: 2px;
+}
+.convergence .cv-track div {
+  position: absolute;
+  height: 100%;
+  background: #3a7e70;
+}
+.convergence input[type='range'] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  appearance: none;
+  background: none;
+  border: 0;
+  pointer-events: none;
+}
+.convergence input[type='range']::-webkit-slider-runnable-track {
+  height: 0;
+  background: none;
+}
+.convergence input[type='range']::-moz-range-track {
+  height: 0;
+  background: none;
+}
+.convergence input[type='range']::-webkit-slider-thumb {
+  width: 16px;
+  height: 15px;
+  appearance: none;
+  pointer-events: auto;
+  cursor: ew-resize;
+  border: 2px solid #fff;
+  background: #2f7166;
+}
+.convergence input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 16px;
+  height: 15px;
+  pointer-events: auto;
+  cursor: ew-resize;
+  border: 2px solid #fff;
+  background: #2f7166;
+}
+.convergence .cv-start::-webkit-slider-thumb {
+  margin-top: -13px;
+  border-radius: 6px 6px 3px 3px;
+}
+.convergence .cv-end::-webkit-slider-thumb {
+  margin-top: -2px;
+  border-radius: 3px 3px 6px 6px;
+}
+.convergence .cv-start::-moz-range-thumb {
+  transform: translateY(-5px);
+  border-radius: 6px 6px 3px 3px;
+}
+.convergence .cv-end::-moz-range-thumb {
+  transform: translateY(5px);
+  border-radius: 3px 3px 6px 6px;
+}
+.convergence input[type='range']:focus-visible {
+  outline: 1px solid #417885;
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+.convergence figure {
+  margin: 0.45rem 0 0;
+}
+.convergence figcaption {
+  color: #233f44;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.convergence svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.convergence svg text {
+  fill: #455b5d;
+  font:
+    10px system-ui,
+    sans-serif;
+}
+.convergence .cv-grid {
+  stroke: #dce5e0;
+}
+.convergence .cv-current {
+  stroke: #657f98;
+  stroke-dasharray: 3 3;
+}
+.convergence .cv-path {
+  fill: none;
+  stroke: #75a398;
+  stroke-width: 1.4;
+}
+.convergence .cv-ring,
+.convergence .cv-diamond {
+  fill: none;
+  stroke: #273f54;
+  stroke-width: 1.5;
+}
+.convergence .cv-dot {
+  fill: #fff;
+  stroke: #647d79;
+  stroke-width: 1.6;
+}
+.convergence .cv-accepted .cv-dot {
+  fill: #187164;
+  stroke: #187164;
+}
+.convergence .cv-cross {
+  fill: none;
+  stroke: #a64b26;
+  stroke-width: 2;
+}
+.convergence .cv-point[role='button'] {
+  cursor: pointer;
+}
+.convergence .cv-key {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  column-gap: 0.85rem;
+  row-gap: 0.15rem;
+  color: #42565a;
+}
+.convergence .cv-key .cv-accepted {
+  color: #166556;
+}
+.convergence .cv-key .cv-rejected {
+  color: #99411f;
+}
+.convergence .cv-note {
+  margin: 0.5rem 0 0;
+  color: #526561;
+  font-size: 0.77rem;
+}

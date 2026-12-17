@@ -1,0 +1,141 @@
+diff --git a/src/polysolve/nonlinear/Problem.hpp b/src/polysolve/nonlinear/Problem.hpp
+index cad6a07..2932aed 100644
+--- a/src/polysolve/nonlinear/Problem.hpp
++++ b/src/polysolve/nonlinear/Problem.hpp
+@@ -32,6 +32,9 @@ namespace polysolve::nonlinear
+         Problem() {}
+         virtual ~Problem() = default;
+ 
++        // Lift optimizer coordinates to the complete nodal field for inspection.
++        virtual TVector playground_field(const TVector &x) const { return x; }
++
+         virtual bool is_residual() const { return false; }
+ 
+         /// @brief Number of scalar components per node (e.g., 1 for scalar problems,
+diff --git a/src/polysolve/nonlinear/Solver.cpp b/src/polysolve/nonlinear/Solver.cpp
+index a53cd1b..9121011 100644
+--- a/src/polysolve/nonlinear/Solver.cpp
++++ b/src/polysolve/nonlinear/Solver.cpp
+@@ -1,3 +1,4 @@
++#include "trace.hpp"
+ 
+ #include "Solver.hpp"
+ 
+@@ -582,6 +583,9 @@ namespace polysolve::nonlinear
+         const double tot_time = stop_watch ? stop_watch->getElapsedTimeInSec() : 0;
+         const bool succeeded = m_status == Status::GradNormTolerance || m_status == Status::RelGradNormTolerance
+                                || (allow_non_grad_convergence && is_converged_status(m_status));
++        TVector terminal_grad;
++        objFunc.gradient(x, terminal_grad);
++        playground_status(terminal_grad.lpNorm<Eigen::Infinity>(), succeeded, status_message(m_status).data());
+         const auto finished_level = succeeded ? spdlog::level::info : spdlog::level::err;
+         if (m_logger.should_log(finished_level))
+             m_logger.log(
+diff --git a/src/polysolve/nonlinear/line_search/Backtracking.cpp b/src/polysolve/nonlinear/line_search/Backtracking.cpp
+index 95d8ab6..3c014c3 100644
+--- a/src/polysolve/nonlinear/line_search/Backtracking.cpp
++++ b/src/polysolve/nonlinear/line_search/Backtracking.cpp
+@@ -1,3 +1,4 @@
++#include "trace.hpp"
+ #include "Backtracking.hpp"
+ 
+ #include <polysolve/Utils.hpp>
+@@ -38,11 +39,13 @@ namespace polysolve::nonlinear::line_search
+             catch (const std::runtime_error &e)
+             {
+                 m_logger.warn("Failed to take step due to \"{}\", reduce step size...", e.what());
++                playground_trial(step_size, false, "constraint update", NAN);
+                 continue;
+             }
+ 
+             if (!objFunc.is_step_valid(x, new_x))
+             {
++                playground_trial(step_size, false, "invalid", NAN);
+                 continue;
+             }
+ 
+@@ -50,6 +53,7 @@ namespace polysolve::nonlinear::line_search
+ 
+             if (!std::isfinite(new_energy))
+             {
++                playground_trial(step_size, false, "nonfinite energy", NAN);
+                 continue;
+             }
+ 
+@@ -58,8 +62,10 @@ namespace polysolve::nonlinear::line_search
+ 
+             if (criteria(delta_x, objFunc, use_grad_norm, old_energy, old_grad, new_x, new_energy, step_size))
+             {
++                playground_trial(step_size, true, "accepted", new_energy);
+                 break; // found a good step size
+             }
++            playground_trial(step_size, false, "insufficient decrease", new_energy);
+         }
+ 
+         return step_size;
+diff --git a/src/polysolve/nonlinear/line_search/LineSearch.cpp b/src/polysolve/nonlinear/line_search/LineSearch.cpp
+index f6951fc..520762a 100644
+--- a/src/polysolve/nonlinear/line_search/LineSearch.cpp
++++ b/src/polysolve/nonlinear/line_search/LineSearch.cpp
+@@ -1,3 +1,4 @@
++#include "trace.hpp"
+ #include "LineSearch.hpp"
+ 
+ #include "Armijo.hpp"
+@@ -96,6 +97,12 @@ namespace polysolve::nonlinear::line_search
+             }
+ 
+             objFunc.gradient(x, initial_grad);
++            const TVector full = objFunc.playground_field(x);
++            // Recover only the linear part of an affine constrained lift.
++            const TVector direction = objFunc.playground_field(delta_x)
++                - objFunc.playground_field(TVector::Zero(x.size()));
++            playground_iteration(full.data(), direction.data(), full.size(), initial_energy,
++                                 initial_grad.lpNorm<Eigen::Infinity>(), initial_grad.dot(delta_x));
+             if (!initial_grad.array().isFinite().all())
+             {
+                 m_logger.error("Original gradient in line search is nan!");
+@@ -140,7 +147,10 @@ namespace polysolve::nonlinear::line_search
+         const double collision_free_step_size = step_size;
+ 
+         if (objFunc.grad_norm(initial_grad, norm_type) < 1e-30)
++        {
++            playground_trial(step_size, true, "stationary", NaN);
+             return step_size;
++        }
+ 
+         // TODO: Fix this
+         const bool use_grad_norm = objFunc.grad_norm(initial_grad, norm_type) < use_grad_norm_tol * objFunc.grad_norm_rescaling(norm_type);
+@@ -208,6 +218,7 @@ namespace polysolve::nonlinear::line_search
+         {
+             if (!objFunc.is_step_valid(x, new_x) || !std::isfinite(objFunc(new_x)))
+             {
++                playground_trial(step_size, false, "invalid or nonfinite", NaN);
+                 step_size *= rate;
+                 new_x = x + step_size * delta_x;
+             }
+@@ -241,6 +252,8 @@ namespace polysolve::nonlinear::line_search
+ 
+         // Find step that is collision free
+         double max_step_size = objFunc.max_step_size(x, m_trial_x);
++        if (max_step_size < 1)
++            playground_trial(step_size, false, "CCD bound", NaN);
+         if (max_step_size == 0)
+         {
+             m_logger.log(is_final_strategy ? spdlog::level::err : spdlog::level::debug,
+@@ -254,10 +267,11 @@ namespace polysolve::nonlinear::line_search
+         if (max_step_size != 1)
+         {
+             // #pragma STDC FENV_ACCESS ON
+-            const int current_round = std::fegetround();
+-            std::fesetround(FE_DOWNWARD);
+-            step_size *= max_step_size; // TODO: check me if correct
+-            std::fesetround(current_round);
++            // WASM fixes rounding to nearest. For this positive product,
++            // fused multiply-add reveals whether rounding exceeded the bound.
++            const double rounded = step_size * max_step_size;
++            const double error = std::fma(step_size, max_step_size, -rounded);
++            step_size = error < 0 ? std::nextafter(rounded, 0.0) : rounded;
+         }
+ 
+         return step_size;

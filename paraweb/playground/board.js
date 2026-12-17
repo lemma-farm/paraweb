@@ -1,0 +1,337 @@
+const velocityScale = 0.22;
+const emptyColor = '#f7f9f4';
+
+export function createBoard(canvas, current, onPick, onDrag, onRelease) {
+  const ctx = canvas.getContext('2d');
+  let center = [0, 0.8];
+  let span = 3.2;
+  let dragging = null;
+  let pixels = 1;
+
+  function toScreen([x, y]) {
+    return [
+      (x - center[0]) * pixels + canvas.clientWidth / 2,
+      (center[1] - y) * pixels + canvas.clientHeight / 2,
+    ];
+  }
+  function pointer(event) {
+    const rect = canvas.getBoundingClientRect();
+    return [
+      (event.clientX - rect.left - rect.width / 2) / pixels + center[0],
+      center[1] - (event.clientY - rect.top - rect.height / 2) / pixels,
+    ];
+  }
+  function stroke(a, b, color, width = 1, dash = []) {
+    const [x, y] = toScreen(a),
+      [u, v] = toScreen(b);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(u, v);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  function arrow(a, b, color) {
+    stroke(a, b, color, 1.8);
+    const [x, y] = toScreen(a),
+      [u, v] = toScreen(b);
+    const angle = Math.atan2(v - y, u - x);
+    const head = Math.min(9, Math.hypot(u - x, v - y) * 0.5);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(u, v);
+    ctx.lineTo(
+      u - head * Math.cos(angle - 0.45),
+      v - head * Math.sin(angle - 0.45),
+    );
+    ctx.lineTo(
+      u - head * Math.cos(angle + 0.45),
+      v - head * Math.sin(angle + 0.45),
+    );
+    ctx.fill();
+  }
+  function mesh(points, faces, color, fill, dash = []) {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = fill;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash(dash);
+    for (const face of faces) {
+      ctx.beginPath();
+      face.forEach((v, i) => {
+        const [x, y] = toScreen(points[v]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+  function endpoint(scene, i) {
+    return scene.initial[i].map(
+      (p, d) => p + velocityScale * scene.velocities[i][d],
+    );
+  }
+  function fit() {
+    const { scene, result, mode } = current();
+    let points = [...scene.rest, ...scene.initial];
+    if (mode === 'velocity')
+      points = points.concat(scene.initial.map((_, i) => endpoint(scene, i)));
+    if (mode === 'replay' && result)
+      for (const step of result.steps) points = points.concat(step.positions);
+    let xmin = Infinity,
+      xmax = -Infinity,
+      ymin = Infinity,
+      ymax = -Infinity;
+    for (const [x, y] of points.length
+      ? points
+      : [
+          [-1, 0],
+          [1, 1],
+        ]) {
+      xmin = Math.min(xmin, x);
+      xmax = Math.max(xmax, x);
+      ymin = Math.min(ymin, y);
+      ymax = Math.max(ymax, y);
+    }
+    if (scene.params.collision) ymin = Math.min(ymin, scene.params.groundY);
+    center = [(xmin + xmax) / 2, (ymin + ymax) / 2];
+    span = Math.max(
+      1.7,
+      (xmax - xmin) * 1.32,
+      ((ymax - ymin) * 1.32 * canvas.clientWidth) /
+        Math.max(1, canvas.clientHeight),
+    );
+    draw();
+  }
+  function draw() {
+    const { scene, mode, selected, picks, points, iteration } = current();
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (
+      canvas.width !== Math.round(w * dpr) ||
+      canvas.height !== Math.round(h * dpr)
+    ) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = emptyColor;
+    ctx.fillRect(0, 0, w, h);
+    pixels = w / span;
+    const ideal = 65 / pixels,
+      power = 10 ** Math.floor(Math.log10(ideal));
+    const grid = [1, 2, 5, 10].find((n) => n * power >= ideal) * power;
+    const xmin = center[0] - span / 2,
+      xmax = center[0] + span / 2,
+      ymin = center[1] - h / (2 * pixels),
+      ymax = center[1] + h / (2 * pixels);
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#748783';
+    for (let n = Math.ceil(xmin / grid); n <= Math.floor(xmax / grid); n++) {
+      const x = n * grid;
+      stroke([x, ymin], [x, ymax], n === 0 ? '#b8c8bf' : '#dae3da');
+      ctx.fillText(
+        String(+x.toPrecision(4)),
+        toScreen([x, ymin])[0] + 3,
+        h - 6,
+      );
+    }
+    for (let n = Math.ceil(ymin / grid); n <= Math.floor(ymax / grid); n++) {
+      const y = n * grid;
+      stroke([xmin, y], [xmax, y], n === 0 ? '#b8c8bf' : '#dae3da');
+      ctx.fillText(String(+y.toPrecision(4)), 5, toScreen([xmin, y])[1] - 3);
+    }
+    if (scene.params.collision) {
+      const gy = toScreen([0, scene.params.groundY])[1];
+      ctx.fillStyle = 'rgba(125,133,98,.1)';
+      ctx.fillRect(0, gy, w, h - gy);
+      stroke(
+        [xmin, scene.params.groundY],
+        [xmax, scene.params.groundY],
+        '#707b58',
+        2,
+        [5, 4],
+      );
+    }
+    if (mode !== 'rest' && mode !== 'replay')
+      mesh(scene.rest, scene.triangles, '#899f97', 'transparent', [5, 4]);
+    if (iteration)
+      mesh(iteration.start, scene.triangles, '#788e97', 'transparent', [5, 4]);
+    mesh(
+      points,
+      scene.triangles,
+      iteration ? '#bd6529' : '#23756a',
+      iteration ? '#e98b483d' : '#5aa89a38',
+    );
+    if (mode === 'rest' && picks.length) {
+      const corners = picks.map((c) => (Array.isArray(c) ? c : scene.rest[c]));
+      if (corners.length === 2)
+        stroke(corners[0], corners[1], '#b05a32', 2, [4, 3]);
+      for (const corner of corners) {
+        const [x, y] = toScreen(corner);
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ac4f2e';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#ffe2bd';
+        ctx.fill();
+      }
+    }
+    if (iteration)
+      iteration.direction.forEach(([dx, dy], i) => {
+        const p = iteration.start[i];
+        arrow(p, [p[0] + dx, p[1] + dy], '#9959a1');
+      });
+    points.forEach((p, i) => {
+      const [x, y] = toScreen(p),
+        chosen = i === selected && mode !== 'replay';
+      ctx.beginPath();
+      ctx.arc(x, y, chosen || picks.includes(i) ? 7 : 4.7, 0, 2 * Math.PI);
+      ctx.fillStyle = picks.includes(i)
+        ? '#d17636'
+        : chosen
+          ? '#153d43'
+          : '#fff';
+      ctx.fill();
+      ctx.strokeStyle = '#1f665d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (scene.pinned.includes(i)) {
+        ctx.fillStyle = '#172f33';
+        ctx.fillRect(x - 2, y - 2, 4, 4);
+      }
+      if (mode !== 'replay') {
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = '#2e5049';
+        ctx.fillText(i + 1, x + 8, y - 7);
+      }
+      if (mode === 'velocity' && !scene.pinned.includes(i)) {
+        const end = endpoint(scene, i);
+        arrow(p, end, '#b55b29');
+        const [ex, ey] = toScreen(end);
+        ctx.beginPath();
+        ctx.arc(ex, ey, 4, 0, Math.PI * 2);
+        ctx.strokeStyle = '#a85627';
+        ctx.stroke();
+      }
+    });
+  }
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || dragging) return;
+    const { scene, mode, points, tool, initialPin, picks } = current();
+    if (mode === 'replay') return;
+    let point = pointer(event),
+      vertex = -1,
+      kind = 'vertex',
+      distance = 17 / pixels;
+    function hit(candidate, index, handle) {
+      const d = Math.hypot(candidate[0] - point[0], candidate[1] - point[1]);
+      if (d < distance || (d === distance && handle === 'vertex')) {
+        vertex = index;
+        kind = handle;
+        distance = d;
+      }
+    }
+    points.forEach((p, i) => {
+      hit(p, i, 'vertex');
+      if (mode === 'velocity' && !scene.pinned.includes(i))
+        hit(endpoint(scene, i), i, 'tip');
+    });
+    if (mode === 'rest' && tool === 'face' && vertex < 0) {
+      const pending = picks
+        .filter(Array.isArray)
+        .find(
+          (p) => Math.hypot(p[0] - point[0], p[1] - point[1]) <= 17 / pixels,
+        );
+      if (pending) point = pending;
+    }
+    const canDrag =
+      vertex >= 0 &&
+      (mode !== 'rest' || tool === 'move') &&
+      !(mode === 'velocity' && scene.pinned.includes(vertex)) &&
+      !(mode === 'initial' && initialPin);
+    const pinClick =
+      vertex >= 0 &&
+      ((mode === 'velocity' && kind === 'vertex') ||
+        (mode === 'initial' && initialPin));
+    dragging = {
+      id: event.pointerId,
+      vertex,
+      point,
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+      canDrag,
+      pinClick,
+    };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (dragging?.id !== event.pointerId) return;
+    if (!dragging.moved) {
+      if (
+        Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y) < 4
+      )
+        return;
+      dragging.moved = true;
+      if (dragging.canDrag) onPick(dragging.vertex, dragging.point, 'select');
+    }
+    if (!dragging.canDrag) return;
+    const p = pointer(event),
+      { mode, scene } = current();
+    const value =
+      mode === 'velocity'
+        ? p.map(
+            (x, d) => (x - scene.initial[dragging.vertex][d]) / velocityScale,
+          )
+        : p;
+    onDrag(
+      dragging.vertex,
+      mode === 'rest' ? value.map((v) => +v.toFixed(5)) : value,
+    );
+  });
+  function finish(event) {
+    if (dragging?.id !== event.pointerId) return;
+    const gesture = dragging;
+    dragging = null;
+    if (event.type === 'pointerup' && !gesture.moved)
+      onPick(gesture.vertex, gesture.point, gesture.pinClick ? 'pin' : 'pick');
+    else if (gesture.moved && gesture.canDrag) onRelease();
+  }
+  canvas.addEventListener('pointerup', finish);
+  canvas.addEventListener('pointercancel', finish);
+  canvas.addEventListener('lostpointercapture', finish);
+  new ResizeObserver(draw).observe(canvas);
+  function restoreCamera(camera) {
+    if (
+      !Array.isArray(camera) ||
+      camera.length !== 3 ||
+      !camera.every(Number.isFinite)
+    )
+      return false;
+    const [x, y, width] = camera;
+    if (Math.abs(x) > 1e8 || Math.abs(y) > 1e8 || width < 0.02 || width > 1e6)
+      return false;
+    center = [x, y];
+    span = width;
+    draw();
+    return true;
+  }
+  return {
+    draw,
+    fit,
+    getCamera: () => [...center, span],
+    restoreCamera,
+    zoom(factor) {
+      span = Math.max(0.02, Math.min(1e6, span * factor));
+      draw();
+    },
+  };
+}

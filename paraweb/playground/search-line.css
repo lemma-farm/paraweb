@@ -1,0 +1,13 @@
+#search-line figure { max-width: 700px; margin: 1rem 0 0; }
+#search-line figcaption { color: #233f44; font-size: .88rem; font-weight: 600; }
+#search-line svg { width: 100%; height: auto; overflow: visible; }
+#search-line text { fill: #445b5d; font: 11px system-ui, sans-serif; }
+#search-line .axis { stroke: #adbfbc; stroke-width: 1; }
+#search-line .armijo-line { stroke: #71548b; stroke-dasharray: 6 4; }
+#search-line .blocked-line { stroke: #d3c4b5; stroke-dasharray: 3 4; }
+#search-line .trial-point { cursor: pointer; }
+#search-line .start { fill: #788e97; }
+#search-line .accepted-point { fill: #187164; }
+#search-line .rejected-point { fill: none; stroke: #ac542a; stroke-width: 2; }
+#search-line .selected-ring { fill: none; stroke: #263f54; stroke-width: 1.5; }
+#search-line .trial-point[aria-disabled=true] { opacity: .25; cursor: default; }

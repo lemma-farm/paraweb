@@ -1,0 +1,213 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8297038..7aba26a 100755
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -448,3 +448,16 @@ endif()
+ if(POLYFEM_WITH_APP)
+     add_subdirectory(app)
+ endif()
++
++if(EMSCRIPTEN)
++    # This build-time generator must read source files on the native host.
++    target_link_options(jse_embed_spec_tool PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1)
++    target_sources(PolyFEM_bin PRIVATE "${PLAYGROUND_DIR}/trace.cpp")
++    target_include_directories(polyfem PRIVATE "${PLAYGROUND_DIR}")
++    target_include_directories(polysolve PRIVATE "${PLAYGROUND_DIR}")
++    set_target_properties(PolyFEM_bin PROPERTIES OUTPUT_NAME "polyfem" SUFFIX ".mjs")
++    target_link_options(PolyFEM_bin PRIVATE
++        -fexceptions -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createPolyFEM
++        -sEXPORTED_RUNTIME_METHODS=FS,callMain -sINVOKE_RUN=0 -sALLOW_MEMORY_GROWTH=1
++        -sSTACK_SIZE=8388608)
++endif()
+diff --git a/cmake/patches/igl_wasm_polar.patch b/cmake/patches/igl_wasm_polar.patch
+new file mode 100644
+index 0000000..f9a82bd
+--- /dev/null
++++ b/cmake/patches/igl_wasm_polar.patch
+@@ -0,0 +1,22 @@
++--- a/include/igl/polar_dec.cpp
+++++ b/include/igl/polar_dec.cpp
++@@ -36,6 +36,11 @@
++ {
++   typedef typename DerivedA::Scalar Scalar;
++ 
+++#ifndef FE_UNDERFLOW
+++  // WebAssembly does not expose floating-point exception flags. Use the
+++  // same SVD fallback used by libigl when the eigensolver underflows.
+++  return polar_svd(A,includeReflections,R,T,U,S,V);
+++#else
++   const Scalar th = std::sqrt(Eigen::NumTraits<Scalar>::dummy_precision());
++ 
++   Eigen::SelfAdjointEigenSolver<DerivedA> eig;
++@@ -73,6 +78,7 @@
++     std::cout<<"resorting to svd 2..."<<std::endl;
++     return polar_svd(A,includeReflections,R,T,U,S,V);
++   }
+++#endif
++ }
++ 
++ template <
+diff --git a/src/polyfem/State.cpp b/src/polyfem/State.cpp
+index 188aea4..506e55d 100644
+--- a/src/polyfem/State.cpp
++++ b/src/polyfem/State.cpp
+@@ -217,7 +217,8 @@ namespace polyfem
+ 		}
+ 
+ 		init_logger(sinks, log_level);
+-		spdlog::flush_every(std::chrono::seconds(3));
++		// A browser worker cannot spawn the periodic logger thread.
++		logger().flush_on(spdlog::level::info);
+ 	}
+ 
+ 	void State::init_logger(std::ostream &os, const spdlog::level::level_enum log_level)
+diff --git a/src/polyfem/main.cpp b/src/polyfem/main.cpp
+index e754527..415c71a 100644
+--- a/src/polyfem/main.cpp
++++ b/src/polyfem/main.cpp
+@@ -15,7 +15,6 @@
+ #include <polyfem/io/Checkpoint.hpp>
+ 
+ using namespace polyfem;
+-using namespace solver;
+ 
+ bool has_arg(const CLI::App &command_line, const std::string &value)
+ {
+@@ -91,7 +90,7 @@ int run_forward_simulation(State &state)
+ 	return EXIT_SUCCESS;
+ }
+ 
+-int main(int argc, char **argv)
++int polyfem_cli(int argc, char **argv)
+ {
+ 	using namespace polyfem;
+ 
+@@ -280,3 +279,17 @@ int optimization_simulation(const CLI::App &command_line,
+ 	return opt_state.run(opt_args, resources, is_strict);
+ }
+ #endif
++
++// Surface validation and solver exceptions as ordinary CLI errors in MEMFS/JS.
++int main(int argc, char **argv)
++{
++    try
++    {
++        return polyfem_cli(argc, argv);
++    }
++    catch (const std::exception &error)
++    {
++        std::cerr << error.what() << std::endl;
++        return EXIT_FAILURE;
++    }
++}
+diff --git a/src/polyfem/solver/NLProblem.hpp b/src/polyfem/solver/NLProblem.hpp
+index 5108b45..d4106ba 100644
+--- a/src/polyfem/solver/NLProblem.hpp
++++ b/src/polyfem/solver/NLProblem.hpp
+@@ -69,6 +69,7 @@ namespace polyfem::solver
+ 		virtual TVector full_to_reduced_grad(const TVector &full) const;
+ 		virtual TVector full_to_reduced_diag(const TVector &full_diag) const;
+ 		virtual TVector reduced_to_full(const TVector &reduced) const;
++        TVector playground_field(const TVector &x) const override { return reduced_to_full(x); }
+ 
+ 		void full_hessian_to_reduced_hessian(StiffnessMatrix &hessian) const;
+ 
+diff --git a/src/polyfem/utils/ClipperUtils.hpp b/src/polyfem/utils/ClipperUtils.hpp
+index a6ce559..1ea6779 100644
+--- a/src/polyfem/utils/ClipperUtils.hpp
++++ b/src/polyfem/utils/ClipperUtils.hpp
+@@ -10,7 +10,7 @@
+ namespace polyfem::utils
+ {
+ 	/// @brief Multiplicative scale factor when converting from double to integer coordinates.
+-	static constexpr int64_t DOUBLE_TO_INT_SCALE_FACTOR = 1l << 51;
++	static constexpr int64_t DOUBLE_TO_INT_SCALE_FACTOR = int64_t(1) << 51;
+ 
+ 	class PolygonClipping
+ 	{
+diff --git a/src/polyfem/utils/HashUtils.hpp b/src/polyfem/utils/HashUtils.hpp
+index 0349776..1b6942d 100644
+--- a/src/polyfem/utils/HashUtils.hpp
++++ b/src/polyfem/utils/HashUtils.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <cstddef> // size_t
++#include <cstdint>
+ #include <array>
+ #include <vector>
+ 
+@@ -23,7 +24,7 @@ namespace polyfem::utils
+ 	template <>
+ 	inline size_t HashPair::operator()<int, int>(const std::pair<int, int> &p) const noexcept
+ 	{
+-		size_t h = (size_t(p.first) << 32) + size_t(p.second);
++		uint64_t h = (uint64_t(p.first) << 32) + uint64_t(p.second);
+ 		h *= 1231231557ull; // "random" uneven integer
+ 		h ^= (h >> 32);
+ 		return h;
+diff --git a/src/polyfem/utils/svd/Tools.h b/src/polyfem/utils/svd/Tools.h
+index d90394d..25e725a 100644
+--- a/src/polyfem/utils/svd/Tools.h
++++ b/src/polyfem/utils/svd/Tools.h
+@@ -48,7 +48,7 @@ Sample usage:
+ #include <Eigen/SVD>
+ #pragma GCC diagnostic pop
+ 
+-#if !defined(__APPLE__) || defined(__i386__) || defined(__x86_64__)
++#if defined(__i386__) || defined(__x86_64__) || defined(_M_X64) || defined(_M_IX86)
+ #include <mmintrin.h>
+ #include <xmmintrin.h>
+ #elif defined(__ARM_NEON) || defined(__ARM_NEON__)
+@@ -78,10 +78,12 @@ namespace JIXIE
+ 		inline float approx_rsqrt(float a)
+ 		{
+ 			// return 1.0f / std::sqrt(a);
+-#if !defined(__APPLE__) || defined(__i386__) || defined(__x86_64__)
++#if defined(__i386__) || defined(__x86_64__) || defined(_M_X64) || defined(_M_IX86)
+ 			return _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(a)));
+-#else
++#elif defined(__ARM_NEON) || defined(__ARM_NEON__)
+ 			return vgetq_lane_f32(vrsqrteq_f32(vld1q_dup_f32(&a)), 0);
++#else
++			return 1.0f / std::sqrt(a);
+ #endif
+ 		}
+ 
+diff --git a/src/polyfem/varforms/NonlinearElasticVarForm.cpp b/src/polyfem/varforms/NonlinearElasticVarForm.cpp
+index 98ceba6..4f3ebb4 100644
+--- a/src/polyfem/varforms/NonlinearElasticVarForm.cpp
++++ b/src/polyfem/varforms/NonlinearElasticVarForm.cpp
+@@ -1,3 +1,4 @@
++#include "trace.hpp"
+ #include "NonlinearElasticVarForm.hpp"
+ 
+ #include <polyfem/assembler/AssemblerUtils.hpp>
+@@ -823,6 +824,7 @@ namespace polyfem::varform
+ 			return;
+ 		}
+ 		init_solve(sol, t0 + dt, initial_condition_override);
++        playground_ordering(space_.space_in_node_to_node.data(), space_.space_in_node_to_node.size());
+ 		if (post_step)
+ 			post_step(0, sol);
+ 
+@@ -857,7 +859,18 @@ namespace polyfem::varform
+ 
+ 			{
+ 				POLYFEM_SCOPED_TIMER(forward_solve_time);
+-				solve_tensor_nonlinear(t, sol, true);
++                playground_begin(t);
++                try
++                {
++                    solve_tensor_nonlinear(t, sol, true);
++                }
++                catch (const std::exception &error)
++                {
++                    playground_status(NAN, false, error.what());
++                    playground_step(t, sol.data(), sol.size());
++                    throw;
++                }
++                playground_step(t, sol.data(), sol.size());
+ 			}
+ 			if (post_step)
+ 				post_step(t, sol);
