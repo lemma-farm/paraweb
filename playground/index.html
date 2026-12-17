@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183c43" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="../assets/main-RKjbieoB.js"></script>
-    <link rel="stylesheet" crossorigin href="../assets/main-bmkIpqQP.css">
+    <script type="module" crossorigin src="../assets/main-wFwJml4W.js"></script>
+    <link rel="stylesheet" crossorigin href="../assets/main-DhVvVaEY.css">
   </head>
   <body>
     <main>
@@ -14,8 +14,20 @@
         <a class="back" href="https://github.com/lemma-farm/paraweb">GitHub repository</a>
         <div class="title-row">
           <h1>IPC playground</h1>
-          <button id="share" type="button">Copy scene link</button>
+          <div class="header-actions">
+            <button id="run-header" class="primary" type="button">Run simulation</button>
+            <button id="share" type="button">Copy scene link</button>
+          </div>
         </div>
+        <output id="share-status" role="status"></output>
+        <dialog id="share-warning" aria-labelledby="share-title" aria-describedby="share-reason">
+          <h2 id="share-title">Share these inputs as a draft?</h2>
+          <p id="share-reason"></p>
+          <form method="dialog" class="header-actions">
+            <button autofocus>Go back</button>
+            <button id="copy-draft" type="button">Copy draft link</button>
+          </form>
+        </dialog>
       </header>
       <div class="workspace">
         <section class="drawing" aria-label="Mesh editor">
@@ -143,6 +155,13 @@
             <details id="settings">
               <summary>Solver parameters</summary>
               <div id="parameters" class="parameters"></div>
+              <div class="collision-settings">
+                <label class="check">
+                  <input id="param-collision" type="checkbox" aria-controls="collision-parameters" />
+                  Collision
+                </label>
+                <div id="collision-parameters" class="parameters" hidden></div>
+              </div>
             </details>
           </section>
           <section class="actions">
