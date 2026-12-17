@@ -1,6 +1,7 @@
 import './style.css';
 import { renderSearchLine } from './search-line.js';
-import { renderConvergence } from './convergence.js';
+import { highlightBounds, newtonPaths, newtonPose } from './newton-path.js';
+import { renderConvergence, updateRange } from './convergence.js';
 import { renderSource } from './source.js';
 import { createBoard } from './board.js';
 import {
@@ -42,9 +43,9 @@ const hints = {
   rest: 'Drag a vertex to edit the rest mesh.',
   initial: 'Drag vertices to set their starting positions.',
   velocity:
-    'Click a vertex to pin or unpin it. Drag a free vertex or its arrow tip to set velocity. Arrows show 0.22 seconds of travel.',
+    'Click a vertex to pin or unpin it. Drag a free vertex or its arrow tip to set velocity. Arrows show the velocity at 1×.',
   replay:
-    'Scrub the timeline or select a Newton iteration to inspect its search direction.',
+    'Drag Highlighted Newton step to move the mesh along the vertex paths.',
   add: 'Click empty space to add a vertex.',
   face: 'Click three corners. Nearby vertices snap into place.',
   'remove-face': 'Click inside a triangle to remove it.',
@@ -69,6 +70,9 @@ let result = null,
   trial = 0,
   detail = false,
   range = null,
+  lineSteps = false,
+  newtonRange = null,
+  highlight = null,
   timer = null,
   playback = '';
 const status = (message) => {
@@ -82,6 +86,9 @@ const persist = () =>
     trial,
     detail,
     range,
+    lineSteps,
+    newtonRange,
+    highlight,
     savedReplay: Boolean(result) || savedReplay,
     selected,
     tool,
@@ -99,10 +106,20 @@ const pointArray = () =>
 const record = () =>
   step > 0 ? (result?.steps[step - 1] ?? result?.failure) : null;
 const iterations = () => record()?.iterations ?? [];
-const chosenIter = () => (detail ? iterations()[iter] : null);
+const chosenIter = () => (lineSteps && detail ? iterations()[iter] : null);
+const visibleUpdates = () => newtonRange ?? [0, iterations().length - 1];
+function poseBounds() {
+  const [first, last] = visibleUpdates();
+  return last < first ? [0, 0] : highlightBounds(record(), first, last);
+}
+function activePose() {
+  const [first, last] = poseBounds();
+  return clamp(highlight ?? last, first, last);
+}
 function orderedTrials() {
-  return iterations().flatMap((iteration, i) =>
-    iteration.trials.map((_, j) => [i, j]),
+  const [first, last] = visibleUpdates();
+  return iterations().slice(first, last + 1).flatMap((iteration, i) =>
+    iteration.trials.map((_, j) => [first + i, j]),
   );
 }
 function validRange(value, count) {
@@ -133,16 +150,32 @@ function changeRange(first, last) {
   board.draw();
   persist();
 }
+function changeNewtonRange(first, last) {
+  halt();
+  const pose = activePose();
+  newtonRange = validRange([first, last], iterations().length);
+  highlight = clamp(pose, ...poseBounds());
+  range = null;
+  if (iter < first || iter > last) {
+    iter = clamp(iter, first, last);
+    trial = 0;
+  }
+  redrawReplay();
+}
+function redrawReplay() {
+  refreshReplay();
+  board.draw();
+  persist();
+}
 function boardState() {
-  const iteration = mode === 'replay' ? chosenIter() : null;
   let points = mode === 'rest' ? scene.rest : scene.initial;
+  let paths = [];
   if (mode === 'replay') {
-    points = record()?.positions ?? scene.initial;
-    if (iteration) {
-      const alpha = iteration.trials[trial]?.alpha ?? 0;
-      points = iteration.start.map((p, i) =>
-        p.map((x, d) => x + alpha * iteration.direction[i][d]),
-      );
+    const frame = record();
+    points = frame?.positions ?? scene.initial;
+    if (frame?.iterations.length) {
+      points = newtonPose(frame, activePose());
+      paths = newtonPaths(frame, ...visibleUpdates(), lineSteps, range, detail ? [iter, trial] : null);
     }
   }
   return {
@@ -153,7 +186,7 @@ function boardState() {
     picks,
     selected,
     points,
-    iteration,
+    paths,
     result,
   };
 }
@@ -162,7 +195,7 @@ function halt() {
   timer = null;
   playback = '';
   $('play').textContent = 'Play steps';
-  $('trace-play').textContent = 'Play search';
+  $('trace-play').textContent = lineSteps ? 'Play search' : 'Play Newton steps';
 }
 function invalidate() {
   halt();
@@ -171,7 +204,7 @@ function invalidate() {
     job = null;
   }
   result = null;
-  range = null;
+  range = newtonRange = highlight = null;
   savedReplay = false;
   step = iter = trial = 0;
   detail = false;
@@ -187,8 +220,8 @@ function updateCoordinates() {
     !p ||
     (mode === 'velocity' && scene.pinned.includes(selected));
   $('x').disabled = $('y').disabled = locked;
-  $('x-label').textContent = mode === 'velocity' ? 'X velocity' : 'X position';
-  $('y-label').textContent = mode === 'velocity' ? 'Y velocity' : 'Y position';
+  $('x-label').textContent = mode === 'velocity' ? 'X velocity (scaled)' : 'X position';
+  $('y-label').textContent = mode === 'velocity' ? 'Y velocity (scaled)' : 'Y position';
 }
 function refresh() {
   const source = mode === 'source';
@@ -277,6 +310,24 @@ function refreshReplay() {
     all = iterations(),
     iteration = chosenIter();
   const failure = frame && frame === result.failure;
+  const [first, last] = visibleUpdates();
+  const [minPose, maxPose] = poseBounds();
+  const pose = activePose();
+  $('newton-controls').hidden = $('trace-controls').hidden = !all.length;
+  $('newton-only').setAttribute('aria-pressed', String(!lineSteps));
+  $('newton-lines').setAttribute('aria-pressed', String(lineSteps));
+  $('trial-key').hidden = $('iteration-label').hidden = $('trial-label').hidden = !lineSteps;
+  if (all.length) {
+    updateRange($('newton-window'), first, last, all.length - 1, changeNewtonRange, 'Newton update');
+    const slider = $('highlight');
+    slider.min = minPose;
+    slider.max = maxPose;
+    slider.value = pose;
+    slider.disabled = minPose === maxPose;
+    const label = pose ? 'After update ' + pose : '0 · Starting mesh';
+    $('highlight-value').textContent = label;
+    slider.setAttribute('aria-valuetext', label);
+  }
   const visible = visibleTrials();
   const visibleIterations = new Set(visible.map(([i]) => i));
   const visibleTrialNumbers = visible
@@ -291,9 +342,9 @@ function refreshReplay() {
     ? 'Attempt at ' + numeric(step * scene.params.dt) + ' s'
     : 't = ' + numeric(step * scene.params.dt) + ' s';
   $('iteration').replaceChildren(
-    option('Step result', -1),
+    option('No trial selected', -1),
     ...all.flatMap((_, i) =>
-      !range || visibleIterations.has(i)
+      i >= first && i <= last && (!range || visibleIterations.has(i))
         ? [option('Iteration ' + (i + 1), i)]
         : [],
     ),
@@ -307,9 +358,9 @@ function refreshReplay() {
   );
   $('trial').value = trial;
   $('trial').disabled = !iteration?.trials.length;
-  $('trace-play').disabled = !visible.length;
+  $('trace-play').disabled = lineSteps ? !visible.length : maxPose === minPose;
+  if (playback !== 'trace') $('trace-play').textContent = lineSteps ? 'Play search' : 'Play Newton steps';
   $('play').disabled = !result.steps.length;
-  $('legend').hidden = !iteration;
   renderSearchLine(
     $('search-line'),
     iteration,
@@ -324,7 +375,7 @@ function refreshReplay() {
   renderConvergence(
     $('convergence'),
     frame,
-    { range, iteration: iter, trial, detail },
+    { range, iteration: iter, trial, detail, newtonRange: [first, last], lineSteps, highlight: pose, highlightMax: maxPose },
     changeRange,
     (i, j) => {
       halt();
@@ -455,7 +506,7 @@ const board = createBoard(
   },
 );
 function setStep(next) {
-  if (step !== next) range = null;
+  if (step !== next) range = newtonRange = highlight = null;
   step = next;
   iter = trial = 0;
   detail = false;
@@ -487,6 +538,9 @@ function changeMode(value) {
       trial,
       detail,
       range,
+      lineSteps,
+      newtonRange,
+      highlight,
       camera: board.getCamera(),
     });
     return;
@@ -642,10 +696,30 @@ $('step').oninput = () => {
   halt();
   setStep(Number($('step').value));
 };
+for (const [id, showLines] of [['newton-only', false], ['newton-lines', true]]) {
+  $(id).onclick = () => {
+    halt();
+    lineSteps = showLines;
+    if (showLines && !detail) {
+      const firstTrial = visibleTrials()[0];
+      if (firstTrial) [iter, trial] = firstTrial;
+      detail = Boolean(firstTrial);
+    }
+    redrawReplay();
+  };
+}
+$('highlight').oninput = () => {
+  halt();
+  highlight = clamp($('highlight').valueAsNumber, ...poseBounds());
+  redrawReplay();
+};
 $('iteration').onchange = () => {
   halt();
   const index = Number($('iteration').value);
-  if (index < 0) setStep(step);
+  if (index < 0) {
+    detail = false;
+    redrawReplay();
+  }
   else showTrial(index, visibleTrials().find(([i]) => i === index)?.[1] ?? 0);
 };
 $('trial').onchange = () => {
@@ -671,6 +745,19 @@ $('trace-play').onclick = () => {
   const wasPlaying = playback === 'trace';
   halt();
   if (wasPlaying) return;
+  if (!lineSteps) {
+    const [first, last] = poseBounds();
+    highlight = activePose() >= last ? first : activePose();
+    playback = 'trace';
+    $('trace-play').textContent = 'Pause Newton steps';
+    redrawReplay();
+    timer = setInterval(() => {
+      if (highlight >= last) return halt();
+      highlight++;
+      redrawReplay();
+    }, 480);
+    return;
+  }
   const sequence = visibleTrials();
   if (!sequence.length) return;
   let index = detail
@@ -678,20 +765,22 @@ $('trace-play').onclick = () => {
     : -1;
   if (index < 0 || index === sequence.length - 1) {
     index = 0;
+    highlight = sequence[index][0];
     showTrial(...sequence[index]);
   }
   playback = 'trace';
   $('trace-play').textContent = 'Pause search';
   timer = setInterval(() => {
-    if (++index < sequence.length) showTrial(...sequence[index]);
-    else halt();
+    if (++index >= sequence.length) return halt();
+    highlight = sequence[index][0];
+    showTrial(...sequence[index]);
   }, 480);
 };
 async function run(restoreView = null) {
   halt();
   job?.cancel();
   result = null;
-  range = null;
+  range = newtonRange = highlight = null;
   savedReplay = false;
   step = iter = trial = 0;
   detail = false;
@@ -728,6 +817,16 @@ async function run(restoreView = null) {
       Math.max(0, (iterations()[iter]?.trials.length ?? 0) - 1),
     );
     detail = Boolean(restoreView?.detail && iterations().length);
+    newtonRange = validRange(restoreView?.newtonRange, iterations().length);
+    if (iterations().length) {
+      const current = clamp(iter, ...visibleUpdates());
+      if (current !== iter) trial = 0;
+      iter = current;
+      const legacyPose = detail && restoreView?.lineSteps === undefined
+        ? iter + Number(Boolean(iterations()[iter].trials[trial]?.accepted)) : null;
+      const savedPose = Number.isSafeInteger(restoreView?.highlight) ? restoreView.highlight : legacyPose;
+      highlight = savedPose === null ? null : clamp(savedPose, ...poseBounds());
+    }
     const allTrials = orderedTrials();
     range = validRange(restoreView?.range, allTrials.length);
     if (detail && range) {
@@ -794,6 +893,9 @@ function restore() {
   iter = v.iteration;
   trial = v.trial;
   detail = Boolean(v.detail);
+  lineSteps = v.lineSteps === true || (v.lineSteps === undefined && Boolean(v.detail || v.range));
+  newtonRange = Array.isArray(v.newtonRange) ? v.newtonRange : null;
+  highlight = Number.isSafeInteger(v.highlight) ? v.highlight : null;
   range = Array.isArray(v.range) ? v.range : null;
   picks =
     Array.isArray(v.picks) &&

@@ -10,7 +10,7 @@ import {
   toE4M3,
 } from '../playground/packed-state.js';
 
-const view = { mode: 'replay', step: 4, iteration: 2, trial: 1, detail: true, range: [3, 7] };
+const view = { mode: 'replay', step: 4, iteration: 2, trial: 1, detail: true, range: [3, 7], lineSteps: true, newtonRange: [1, 4], highlight: 3 };
 test('E4M3FN bytes round-trip with ties to even, including subnormals and signed zero', () => {
   for (let b = 0; b < 256; b++) {
     if ((b & 127) === 127) assert.throws(() => fromE4M3(b));

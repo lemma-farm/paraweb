@@ -15,7 +15,7 @@ function createPanel(panel) {
   panel.classList.add('convergence');
   panel.innerHTML = `
     <h3>Newton convergence</h3>
-    <div class="cv-controls">
+    <div class="cv-controls range-control">
       <div class="cv-range-label"><span>Line-search trial range</span><output class="cv-values"></output></div>
       <div class="cv-slider">
         <div class="cv-track"><div></div></div>
@@ -28,7 +28,7 @@ function createPanel(panel) {
     <p class="cv-note"></p>`;
 }
 
-function updateRange(panel, lo, hi, max, onChangeRange) {
+export function updateRange(panel, lo, hi, max, onChangeRange, label = 'Trial') {
   const [start, end] = panel.querySelectorAll('input[type="range"]');
   const range = panel.querySelector('.cv-slider');
   for (const [input, value] of [
@@ -38,7 +38,7 @@ function updateRange(panel, lo, hi, max, onChangeRange) {
     input.max = max;
     input.value = value;
     input.disabled = max === 0;
-    input.setAttribute('aria-valuetext', `Trial ${value + 1} of ${max + 1}`);
+    input.setAttribute('aria-valuetext', `${label} ${value + 1} of ${max + 1}`);
   }
   panel.querySelector('.cv-values').textContent =
     `${lo + 1} – ${hi + 1} of ${max + 1}`;
@@ -74,7 +74,7 @@ function chart(
   parent,
   title,
   samples,
-  { lo, hi, selected, onSelect, gradient, lastIndex },
+  { lo, hi, selected, onSelect, gradient, lastIndex, labelOffset = 1 },
 ) {
   const figure = document.createElement('figure');
   parent.append(figure);
@@ -137,7 +137,7 @@ function chart(
       chart,
       'text',
       { x: x(i), y: 120, 'text-anchor': 'middle' },
-      String(i + 1),
+      String(i + labelOffset),
     );
   }
   if (lastIndex > hi)
@@ -252,17 +252,37 @@ export function renderConvergence(
   if (!panel.querySelector('.cv-controls')) createPanel(panel);
   panel.hidden = !stepRecord;
   if (!stepRecord) return;
+  const controls = panel.querySelector('.cv-controls');
+  const charts = panel.querySelector('.cv-charts');
+  const key = panel.querySelector('.cv-key');
+  const note = panel.querySelector('.cv-note');
+  charts.replaceChildren();
+  const [first, last] = view.newtonRange;
+  if (!view.lineSteps && stepRecord.iterations.length) {
+    controls.hidden = key.hidden = true;
+    const energies = [], gradients = [];
+    for (let i = first; i <= view.highlightMax; i++) {
+      const current = stepRecord.iterations[i];
+      const energy = current?.energy ?? stepRecord.iterations[i - 1]?.trials.find(t => t.accepted)?.energy;
+      const residual = current?.residual ?? stepRecord.residual;
+      const label = i === 0 ? 'Starting pose' : 'After Newton update ' + i;
+      if (Number.isFinite(energy)) energies.push({index: i, value: energy, type: 'iterate', label});
+      if (Number.isFinite(residual)) gradients.push({index: i, value: residual, type: 'iterate', label});
+    }
+    const opts = { lo: first, hi: view.highlightMax, lastIndex: view.highlightMax, selected: view.highlight, labelOffset: 0 };
+    chart(charts, 'Incremental potential', energies, opts);
+    chart(charts, 'Free gradient ∞-norm', gradients, { ...opts, gradient: true });
+    note.textContent = 'The horizontal axis counts accepted Newton updates. Step 0 is the starting mesh.';
+    return;
+  }
   const rows = [];
   for (const [iteration, it] of stepRecord.iterations.entries()) {
+    if (iteration < first || iteration > last) continue;
     for (const [trial, attempt] of it.trials.entries())
       rows.push({ iteration, trial, attempt, it, ordinal: rows.length });
   }
   const max = rows.length - 1;
-  panel.querySelector('.cv-controls').hidden = !rows.length;
-  panel.querySelector('.cv-key').hidden = !rows.length;
-  const charts = panel.querySelector('.cv-charts');
-  charts.replaceChildren();
-  const note = panel.querySelector('.cv-note');
+  controls.hidden = key.hidden = !rows.length;
   if (!rows.length) {
     note.textContent =
       'No line-search trials.' +
@@ -273,7 +293,7 @@ export function renderConvergence(
   }
   const lo = clamp(view.range?.[0] ?? 0, 0, max),
     hi = clamp(view.range?.[1] ?? max, lo, max);
-  updateRange(panel, lo, hi, max, onChangeRange);
+  updateRange(controls, lo, hi, max, onChangeRange);
   const selected = view.detail
     ? rows.findIndex(
         (r) => r.iteration === view.iteration && r.trial === view.trial,
@@ -308,7 +328,7 @@ export function renderConvergence(
       label: `${prefix} · ${attempt.reason}`,
     });
   }
-  const hasFinal = hi === max && Number.isFinite(stepRecord.residual);
+  const hasFinal = hi === max && last === stepRecord.iterations.length - 1 && Number.isFinite(stepRecord.residual);
   if (hasFinal)
     gradients.push({
       index: hi + 1,
@@ -329,5 +349,5 @@ export function renderConvergence(
     gradient: true,
   });
   note.textContent =
-    'Both charts use chronological trial numbers. Gradients are sampled at Newton iterates and the step result.';
+    'Both charts number trials from the first visible Newton update. Gradients are sampled at Newton iterates and the step result.';
 }

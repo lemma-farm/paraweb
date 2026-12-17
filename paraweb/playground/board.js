@@ -1,4 +1,5 @@
-const velocityScale = 0.22;
+// Scene velocities are already multiplied for the solver. Draw and pick in brush units.
+const arrowScale = scene => 0.22 / (scene.velocityMultiplier ?? 1);
 const emptyColor = '#f7f9f4';
 
 export function createBoard(canvas, current, onPick, onDrag, onRelease) {
@@ -72,16 +73,17 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   }
   function endpoint(scene, i) {
     return scene.initial[i].map(
-      (p, d) => p + velocityScale * scene.velocities[i][d],
+      (p, d) => p + arrowScale(scene) * scene.velocities[i][d],
     );
   }
   function fit() {
-    const { scene, result, mode } = current();
+    const { scene, result, mode, paths } = current();
     let points = [...scene.rest, ...scene.initial];
     if (mode === 'velocity')
       points = points.concat(scene.initial.map((_, i) => endpoint(scene, i)));
     if (mode === 'replay' && result)
       for (const step of result.steps) points = points.concat(step.positions);
+    for (const path of paths) points = points.concat(path.start, path.end, path.extension ?? []);
     let xmin = Infinity,
       xmax = -Infinity,
       ymin = Infinity,
@@ -108,7 +110,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     draw();
   }
   function draw() {
-    const { scene, mode, selected, picks, points, iteration } = current();
+    const { scene, mode, selected, picks, points, paths } = current();
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
@@ -161,14 +163,13 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     }
     if (mode !== 'rest' && mode !== 'replay')
       mesh(scene.rest, scene.triangles, '#899f97', 'transparent', [5, 4]);
-    if (iteration)
-      mesh(iteration.start, scene.triangles, '#788e97', 'transparent', [5, 4]);
-    mesh(
-      points,
-      scene.triangles,
-      iteration ? '#bd6529' : '#23756a',
-      iteration ? '#e98b483d' : '#5aa89a38',
-    );
+    mesh(points, scene.triangles, '#23756a', '#5aa89a38');
+    for (const { start, end, extension } of paths) {
+      start.forEach((p, i) => {
+        if (extension) stroke(end[i], extension[i], '#ad9bb1', 1.4);
+        stroke(p, end[i], '#754582', 2);
+      });
+    }
     if (mode === 'rest' && picks.length) {
       const corners = picks.map((c) => (Array.isArray(c) ? c : scene.rest[c]));
       if (corners.length === 2)
@@ -184,11 +185,6 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
         ctx.fill();
       }
     }
-    if (iteration)
-      iteration.direction.forEach(([dx, dy], i) => {
-        const p = iteration.start[i];
-        arrow(p, [p[0] + dx, p[1] + dy], '#9959a1');
-      });
     points.forEach((p, i) => {
       const [x, y] = toScreen(p),
         chosen = i === selected && mode !== 'replay';
@@ -222,6 +218,36 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
         ctx.stroke();
       }
     });
+    // Mark trial positions last so small accepted moves remain visible at a mesh vertex.
+    for (const { start, marks } of paths) {
+      for (const mark of marks) {
+        mark.points.forEach((p, i) => {
+          if (p[0] === start[i][0] && p[1] === start[i][1]) return;
+          const [x, y] = toScreen(p);
+          ctx.beginPath();
+          if (mark.accepted) {
+            ctx.arc(x, y, 2.8, 0, 2 * Math.PI);
+            ctx.fillStyle = '#187164';
+            ctx.fill();
+          } else {
+            ctx.moveTo(x - 3, y - 3);
+            ctx.lineTo(x + 3, y + 3);
+            ctx.moveTo(x - 3, y + 3);
+            ctx.lineTo(x + 3, y - 3);
+            ctx.strokeStyle = '#a64b26';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+          if (mark.selected) {
+            ctx.beginPath();
+            ctx.arc(x, y, 6, 0, 2 * Math.PI);
+            ctx.strokeStyle = '#243e51';
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+          }
+        });
+      }
+    }
   }
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || dragging) return;
@@ -289,7 +315,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     const value =
       mode === 'velocity'
         ? p.map(
-            (x, d) => (x - scene.initial[dragging.vertex][d]) / velocityScale,
+            (x, d) => (x - scene.initial[dragging.vertex][d]) / arrowScale(scene),
           )
         : p;
     onDrag(

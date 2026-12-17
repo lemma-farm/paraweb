@@ -302,16 +302,16 @@ summary {
   vertical-align: middle;
   margin-right: 5px;
 }
-.legend .base:before {
-  border-color: #788e97;
-  border-top-style: dashed;
-}
 .legend .line:before {
-  border-color: #9959a1;
+  border-color: #754582;
 }
-.legend .candidate:before {
-  border-color: #c36929;
-}
+.legend #trial-key:before { display: none; }
+.trace-modes { margin: 0.75rem 0; flex-wrap: wrap; }
+.trace-modes button { font-size: 0.86rem; }
+.highlight-control { display: block; font-size: 0.82rem; }
+.highlight-control span { display: flex; justify-content: space-between; gap: 8px; }
+.highlight-control output { color: #29554e; }
+.highlight-control input { width: 100%; margin: 4px 0; accent-color: var(--green); }
 #trace-summary,
 #trace-hint {
   margin-top: 8px;

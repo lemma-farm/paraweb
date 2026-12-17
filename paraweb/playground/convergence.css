@@ -6,7 +6,7 @@
 .convergence h3 {
   margin: 0 0 0.65rem;
 }
-.convergence .cv-range-label,
+.range-control .cv-range-label,
 .convergence .cv-key {
   display: flex;
   justify-content: space-between;
@@ -14,27 +14,27 @@
   gap: 0.6rem;
   font-size: 0.79rem;
 }
-.convergence .cv-values {
+.range-control .cv-values {
   font-variant-numeric: tabular-nums;
   color: #29554e;
 }
-.convergence .cv-slider {
+.range-control .cv-slider {
   position: relative;
   height: 32px;
 }
-.convergence .cv-track {
+.range-control .cv-track {
   position: absolute;
   inset: 14px 8px auto;
   height: 4px;
   background: #d9e3de;
   border-radius: 2px;
 }
-.convergence .cv-track div {
+.range-control .cv-track div {
   position: absolute;
   height: 100%;
   background: #3a7e70;
 }
-.convergence input[type='range'] {
+.range-control input[type='range'] {
   position: absolute;
   top: 0;
   left: 0;
@@ -47,15 +47,15 @@
   border: 0;
   pointer-events: none;
 }
-.convergence input[type='range']::-webkit-slider-runnable-track {
+.range-control input[type='range']::-webkit-slider-runnable-track {
   height: 0;
   background: none;
 }
-.convergence input[type='range']::-moz-range-track {
+.range-control input[type='range']::-moz-range-track {
   height: 0;
   background: none;
 }
-.convergence input[type='range']::-webkit-slider-thumb {
+.range-control input[type='range']::-webkit-slider-thumb {
   width: 16px;
   height: 15px;
   appearance: none;
@@ -64,7 +64,7 @@
   border: 2px solid #fff;
   background: #2f7166;
 }
-.convergence input[type='range']::-moz-range-thumb {
+.range-control input[type='range']::-moz-range-thumb {
   box-sizing: border-box;
   width: 16px;
   height: 15px;
@@ -73,23 +73,23 @@
   border: 2px solid #fff;
   background: #2f7166;
 }
-.convergence .cv-start::-webkit-slider-thumb {
+.range-control .cv-start::-webkit-slider-thumb {
   margin-top: -13px;
   border-radius: 6px 6px 3px 3px;
 }
-.convergence .cv-end::-webkit-slider-thumb {
+.range-control .cv-end::-webkit-slider-thumb {
   margin-top: -2px;
   border-radius: 3px 3px 6px 6px;
 }
-.convergence .cv-start::-moz-range-thumb {
+.range-control .cv-start::-moz-range-thumb {
   transform: translateY(-5px);
   border-radius: 6px 6px 3px 3px;
 }
-.convergence .cv-end::-moz-range-thumb {
+.range-control .cv-end::-moz-range-thumb {
   transform: translateY(5px);
   border-radius: 3px 3px 6px 6px;
 }
-.convergence input[type='range']:focus-visible {
+.range-control input[type='range']:focus-visible {
   outline: 1px solid #417885;
   outline-offset: 1px;
   border-radius: 3px;

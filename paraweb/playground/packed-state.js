@@ -103,6 +103,9 @@ const viewKeys = [
   'range',
   'savedReplay',
   'initialPin',
+  'lineSteps',
+  'newtonRange',
+  'highlight',
 ];
 const paramKeys = [
   'dt',
