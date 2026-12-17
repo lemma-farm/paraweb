@@ -159,6 +159,12 @@ summary:focus-visible {
   gap: 0;
   box-shadow: 0 2px 6px #153d3520;
 }
+.artboard canvas.pannable {
+  cursor: grab;
+}
+.artboard canvas.pannable:active {
+  cursor: grabbing;
+}
 .viewport-controls button {
   border-radius: 0;
   font:

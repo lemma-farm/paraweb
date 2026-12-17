@@ -46,7 +46,7 @@ const hints = {
   velocity:
     'Click a vertex to pin or unpin it. Drag a free vertex or its arrow tip to set velocity. Arrows show the velocity at 1×.',
   replay:
-    'Drag Highlighted Newton step to move the mesh along the vertex paths.',
+    'Drag the canvas to pan. Use Highlighted Newton step to move the mesh along its vertex paths.',
   add: 'Click empty space to add a vertex.',
   face: 'Click three corners. Nearby vertices snap into place.',
   'remove-face': 'Click inside a triangle to remove it.',
@@ -231,6 +231,7 @@ function updateCoordinates() {
 }
 function refresh() {
   const source = mode === 'source';
+  $('canvas').classList.toggle('pannable', mode === 'replay');
   $('source-panel').hidden = !source;
   for (const selector of ['.artboard', '.caption', '.inspector'])
     document.querySelector(selector).hidden = source;

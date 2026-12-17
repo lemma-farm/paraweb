@@ -1,6 +1,7 @@
 import { velocityTip, velocityAtTip } from './velocity-arrows.js';
 
 const emptyColor = '#f7f9f4';
+const maxCameraCoordinate = 1e8;
 
 export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   const ctx = canvas.getContext('2d');
@@ -254,7 +255,11 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || dragging) return;
     const { scene, mode, points, tool, initialPin, picks } = current();
-    if (mode === 'replay') return;
+    if (mode === 'replay') {
+      dragging = { id: event.pointerId, panAnchor: pointer(event) };
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     let point = pointer(event),
       vertex = -1,
       kind = 'vertex',
@@ -301,8 +306,19 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     };
     canvas.setPointerCapture(event.pointerId);
   });
+  function pan(event) {
+    const point = pointer(event);
+    center = center.map((c, i) =>
+      Math.max(-maxCameraCoordinate, Math.min(maxCameraCoordinate, c + (dragging.panAnchor[i] - point[i]))),
+    );
+    draw();
+  }
   canvas.addEventListener('pointermove', (event) => {
     if (dragging?.id !== event.pointerId) return;
+    if (dragging.panAnchor) {
+      pan(event);
+      return;
+    }
     if (!dragging.moved) {
       if (
         Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y) < 4
@@ -329,7 +345,12 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   function finish(event) {
     if (dragging?.id !== event.pointerId) return;
     const gesture = dragging;
+    if (gesture.panAnchor && event.type === 'pointerup') pan(event);
     dragging = null;
+    if (gesture.panAnchor) {
+      onRelease();
+      return;
+    }
     if (event.type === 'pointerup' && !gesture.moved)
       onPick(gesture.vertex, gesture.point, gesture.pinClick ? 'pin' : 'pick');
     else if (gesture.moved && gesture.canDrag) onRelease();
@@ -346,7 +367,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     )
       return false;
     const [x, y, width] = camera;
-    if (Math.abs(x) > 1e8 || Math.abs(y) > 1e8 || width < 0.02 || width > 1e6)
+    if (Math.abs(x) > maxCameraCoordinate || Math.abs(y) > maxCameraCoordinate || width < 0.02 || width > 1e6)
       return false;
     center = [x, y];
     span = width;
