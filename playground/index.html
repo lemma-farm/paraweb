@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183c43" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="../assets/main-f0nDcEsv.js"></script>
-    <link rel="stylesheet" crossorigin href="../assets/main-D_xVXqWQ.css">
+    <script type="module" crossorigin src="../assets/main-D8MnXEvt.js"></script>
+    <link rel="stylesheet" crossorigin href="../assets/main-B9x81g4c.css">
   </head>
   <body>
     <main>
@@ -109,7 +109,7 @@
                 aria-describedby="velocity-multiplier-note"
               />
               <small id="velocity-multiplier-note"
-                >Scales every velocity, including values entered by hand.</small
+                >Scales the velocity used by the solver. Draw arrows at 1× at any setting.</small
               >
             </label>
             <div class="pair">
@@ -187,19 +187,36 @@
               <h3>Newton and line search</h3>
               <span id="trace-hint"></span>
             </div>
-            <div class="trace-controls">
-              <button id="trace-play">Play search</button
-              ><label>Newton iteration<select id="iteration"></select></label
-              ><label>Line-search trial<select id="trial"></select></label>
+            <div id="newton-controls" hidden>
+              <div class="tool-row trace-modes" role="group" aria-label="Newton display">
+                <button id="newton-only" aria-pressed="true">Show Newton steps</button>
+                <button id="newton-lines" aria-pressed="false">Show Newton and Line Steps</button>
+              </div>
+              <div id="newton-window" class="range-control">
+                <div class="cv-range-label"><span>Visible Newton updates</span><output class="cv-values"></output></div>
+                <div class="cv-slider">
+                  <div class="cv-track"><div></div></div>
+                  <input class="cv-start" type="range" min="0" step="1" aria-label="First visible Newton update">
+                  <input class="cv-end" type="range" min="0" step="1" aria-label="Last visible Newton update">
+                </div>
+              </div>
+              <label class="highlight-control" for="highlight">
+                <span>Highlighted Newton step <output id="highlight-value"></output></span>
+                <input id="highlight" type="range" min="0" step="1">
+              </label>
+              <div class="legend">
+                <span class="line">Vertex path</span>
+                <span id="trial-key" hidden>● Accepted trial　× Rejected trial</span>
+              </div>
+            </div>
+            <div class="trace-controls" id="trace-controls">
+              <button id="trace-play">Play Newton steps</button>
+              <label id="iteration-label">Inspect Newton update<select id="iteration"></select></label>
+              <label id="trial-label">Line-search trial<select id="trial"></select></label>
             </div>
             <div id="trace-summary"></div>
             <div id="convergence"></div>
             <div id="search-line" hidden></div>
-            <div id="legend" class="legend">
-              <span class="base">Newton iterate</span
-              ><span class="line">Newton direction</span
-              ><span class="candidate">Trial shape</span>
-            </div>
           </div>
         </section>
       </div>
