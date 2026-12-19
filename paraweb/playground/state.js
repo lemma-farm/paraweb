@@ -1,6 +1,6 @@
 import { maxVelocityComponent } from './velocity-arrows.js';
 import { inflateSync } from 'fflate';
-import { packState, unpackState } from './packed-state.js';
+import { clearDragVector, packState, unpackState } from './packed-state.js';
 
 // Changing the solver model or the interpretation of a saved field requires a new link version.
 const prefix = '#ipc2=';
@@ -133,6 +133,26 @@ export function encodeState(scene, view) {
   return packState(savedScene, view, v3Scene(), defaultView());
 }
 
+// Keep old contact experiments at the same distance from the newly fixed ground.
+function restoreGround(scene, view) {
+  const height = scene.params.groundY;
+  scene.params.groundY = 0;
+  if (!height || !scene.params.collision) return;
+  if ([...scene.rest, ...scene.initial].some(([, y]) => Math.abs(y - height) > 1e5)) {
+    // At the editor boundary a translated mesh would no longer be shareable.
+    view.savedReplay = false;
+    if (view.mode === 'replay') view.mode = 'initial';
+    return 'The ground is now at y = 0. The mesh was already at the coordinate limit, so its positions were kept. Run again to update the results.';
+  }
+  const shift = ([x, y]) => [x, y - height];
+  scene.rest = scene.rest.map(shift);
+  scene.initial = scene.initial.map(shift);
+  // Rounding after a translation may make an old compact offset inexact.
+  for (const i of Object.keys(scene.dragData?.initial ?? {})) clearDragVector(scene, 'initial', i);
+  if (Array.isArray(view.camera) && view.camera.length === 3) view.camera[1] -= height;
+  if (Array.isArray(view.picks)) view.picks = view.picks.map(p => Array.isArray(p) ? shift(p) : p);
+}
+
 export function readState(hash = location.hash) {
   const fallback = { scene: defaultScene(), view: defaultView() };
   if (!hash) return fallback;
@@ -162,7 +182,8 @@ export function readState(hash = location.hash) {
     for (const key of ['step', 'iteration', 'trial']) {
       if (!Number.isSafeInteger(view[key]) || view[key] < 0) throw new Error('Invalid replay selection.');
     }
-    return { scene, view: { ...defaultView(), ...view } };
+    const warning = restoreGround(scene, view);
+    return { scene, view: { ...defaultView(), ...view }, ...(warning && { warning }) };
   } catch (error) {
     return { ...fallback, warning: `Could not open this scene. ${error.message}` };
   }

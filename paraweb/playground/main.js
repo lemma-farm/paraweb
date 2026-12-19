@@ -23,12 +23,11 @@ const $ = (id) => document.getElementById(id);
 const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay'];
 const tools = ['move', 'add', 'face', 'remove-element'];
 const labels = {
-  dt: 'Time step (s)',
-  steps: 'Time steps',
+  steps: 'Number of steps',
+  dt: 'Step size (s)',
   young: 'E (Young’s modulus)',
   poisson: 'ν (Poisson’s ratio)',
   gravity: 'Gravity',
-  groundY: 'Ground height',
   dHat: 'Barrier distance',
   kappa: 'Barrier stiffness',
   maxNewton: 'Max Newton iterations',
@@ -308,7 +307,7 @@ function refresh() {
   $('statics').checked = statics;
   $('dynamics').checked = !statics;
   $('static-note').hidden = !statics;
-  for (const id of ['param-dt', 'param-steps']) $(id).parentElement.hidden = statics;
+  $('time-parameters').hidden = statics;
   const action = $('run');
   action.disabled = Boolean(job);
   if (job) action.textContent = statics ? 'Solving…' : 'Running…';
@@ -325,7 +324,6 @@ function refresh() {
   const selfCollision = scene.params.selfCollision ?? scene.params.collision;
   $('param-selfCollision').checked = selfCollision;
   $('collision-parameters').hidden = !scene.params.collision && !selfCollision;
-  $('param-groundY').parentElement.hidden = !scene.params.collision;
   const { young, poisson, logPenalty = 'square-of-trace' } = scene.params;
   const mu = young / (2 * (1 + poisson));
   const materialSelect = $('log-penalty');
@@ -682,9 +680,10 @@ for (const [name, label] of Object.entries(labels)) {
   }
   wrapper.append(label, input);
   let group = 'parameters';
+  if (['steps', 'dt'].includes(name)) group = 'time-parameters';
   if (['young', 'poisson'].includes(name)) group = 'material-parameters';
   if (name === 'gravity') group = 'physics-parameters';
-  if (['groundY', 'dHat', 'kappa'].includes(name)) group = 'collision-parameters';
+  if (['dHat', 'kappa'].includes(name)) group = 'collision-parameters';
   $(group).append(wrapper);
   input.onchange = () => {
     if (!input.checkValidity() || !Number.isFinite(input.valueAsNumber)) {

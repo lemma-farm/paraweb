@@ -39,3 +39,34 @@ test('the ground affects the motion only when collision is enabled', () => {
   assert.ok(lowest(true) > scene.params.groundY);
   assert.ok(lowest(false) < scene.params.groundY);
 });
+
+test('older raised-ground links keep contact distances, forces and framing at y = 0', () => {
+  const scene = defaultScene();
+  scene.params.groundY = -2;
+  scene.forces = scene.rest.map(() => [1, 2]);
+  const view = { mode: 'rest', step: 0, iteration: 0, trial: 0, detail: false,
+    camera: [1, 2, 3], tool: 'face', picks: [0, [0.25, 0.5]], savedReplay: true };
+  const migrated = readState(encodeState(scene, view));
+  assert.equal(migrated.scene.params.groundY, 0);
+  for (const field of ['rest', 'initial'])
+    assert.deepEqual(migrated.scene[field], scene[field].map(([x, y]) => [x, y + 2]));
+  assert.deepEqual(migrated.scene.forces, scene.forces);
+  assert.deepEqual(migrated.scene.velocities, scene.velocities);
+  assert.deepEqual(migrated.view, { ...view, camera: [1, 4, 3], picks: [0, [0.25, 2.5]] });
+  assert.deepEqual(readState(encodeState(migrated.scene, migrated.view)), migrated);
+  scene.params.collision = false;
+  assert.deepEqual(readState(encodeState(scene, view)).scene.rest, scene.rest);
+});
+
+test('ground migration at the coordinate limit keeps the mesh editable as a draft', () => {
+  const scene = defaultScene();
+  scene.params.groundY = -1;
+  scene.rest[0][1] = 100000;
+  const view = { mode: 'replay', step: 1, iteration: 0, trial: 0, detail: false, savedReplay: true };
+  const migrated = readState(encodeState(scene, view));
+  assert.equal(migrated.scene.params.groundY, 0);
+  assert.deepEqual(migrated.scene.rest, scene.rest);
+  assert.equal(migrated.view.mode, 'initial');
+  assert.equal(migrated.view.savedReplay, false);
+  assert.match(migrated.warning, /Run again/);
+});

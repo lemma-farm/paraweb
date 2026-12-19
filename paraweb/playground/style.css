@@ -394,13 +394,12 @@ select {
 }
 .simulation-mode {
   display: flex;
-  gap: 12px;
-  padding: 0;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
   margin: 10px 0 6px;
-  border: 0;
   font-size: 0.85rem;
 }
-.simulation-mode legend { margin-bottom: 4px; padding: 0; }
 .simulation-mode label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
 .simulation-mode input { margin: 0; accent-color: var(--accent); }
 #static-note { display: block; color: #435e78; }
@@ -648,8 +647,5 @@ summary {
     padding-top: 8px;
   }
   .collision-settings .check { margin: 0; }
-  #collision-parameters {
-    flex-basis: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  #collision-parameters { flex-basis: 100%; }
 }
