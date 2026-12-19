@@ -1,7 +1,34 @@
 import { velocityTip, velocityAtTip } from './velocity-arrows.js';
 
 const emptyColor = '#f7f9f4';
-const maxCameraCoordinate = 1e8;
+const maxCameraCoordinate = Number.MAX_SAFE_INTEGER;
+const minCameraSpan = Number.EPSILON;
+const maxCameraSpan = 2 * maxCameraCoordinate;
+
+function validCamera(camera) {
+  if (!Array.isArray(camera) || camera.length !== 3 || !camera.every(Number.isFinite)) return false;
+  const [x, y, width] = camera;
+  return Math.abs(x) <= maxCameraCoordinate && Math.abs(y) <= maxCameraCoordinate &&
+    width >= minCameraSpan && width <= maxCameraSpan;
+}
+
+// Fit a whole group or try a more local view. A partial set of triangle vertices
+// could otherwise move the camera away from the inspectable part of a failed run.
+function fittedCamera(groups, aspect) {
+  let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+  for (const points of groups) {
+    for (const [x, y] of points) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      xmin = Math.min(xmin, x);
+      xmax = Math.max(xmax, x);
+      ymin = Math.min(ymin, y);
+      ymax = Math.max(ymax, y);
+    }
+  }
+  const span = Math.max(1.7, (xmax - xmin) * 1.32, (ymax - ymin) * 1.32 * aspect);
+  const camera = [xmin / 2 + xmax / 2, ymin / 2 + ymax / 2, span];
+  return validCamera(camera) ? camera : null;
+}
 
 export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   const ctx = canvas.getContext('2d');
@@ -84,34 +111,23 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     ));
   }
   function fit() {
-    const { scene, result, mode, paths } = current();
-    let points = [...scene.rest, ...scene.initial];
-    if (mode === 'replay' && result)
-      for (const step of result.steps) points = points.concat(step.positions);
-    for (const path of paths) points = points.concat(path.start, path.end, path.extension ?? []);
-    let xmin = Infinity,
-      xmax = -Infinity,
-      ymin = Infinity,
-      ymax = -Infinity;
-    for (const [x, y] of points.length
-      ? points
-      : [
-          [-1, 0],
-          [1, 1],
-        ]) {
-      xmin = Math.min(xmin, x);
-      xmax = Math.max(xmax, x);
-      ymin = Math.min(ymin, y);
-      ymax = Math.max(ymax, y);
+    const { scene, result, mode, paths, points } = current();
+    const reference = [scene.rest, scene.initial];
+    // Include the floor height without pulling a translated scene toward x=0.
+    if (scene.params.collision && scene.rest.length)
+      reference.push([[scene.rest[0][0], scene.params.groundY]]);
+    const trajectory = [...reference];
+    if (mode === 'replay' && result) {
+      for (const step of result.steps) trajectory.push(step.positions);
+      trajectory.push(points);
+      // Rejected trials are overlays. Their proposed displacements can dwarf the mesh.
+      for (const path of paths) trajectory.push(path.start, path.end);
     }
-    if (scene.params.collision) ymin = Math.min(ymin, scene.params.groundY);
-    center = [(xmin + xmax) / 2, (ymin + ymax) / 2];
-    span = Math.max(
-      1.7,
-      (xmax - xmin) * 1.32,
-      ((ymax - ymin) * 1.32 * canvas.clientWidth) /
-        Math.max(1, canvas.clientHeight),
-    );
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const [x, y, width] = fittedCamera(trajectory, aspect) ??
+      fittedCamera([points], aspect) ?? fittedCamera(reference, aspect) ?? [0, 0.5, 3.2];
+    center = [x, y];
+    span = width;
     draw();
   }
   function draw() {
@@ -131,7 +147,9 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     ctx.fillStyle = emptyColor;
     ctx.fillRect(0, 0, w, h);
     pixels = w / span;
-    const ideal = 65 / pixels,
+    // Keep tick indices representable when zoomed into a remote part of a trace.
+    const spacingAtCenter = 2 * Number.EPSILON * Math.max(Math.abs(center[0]), Math.abs(center[1]));
+    const ideal = Math.max(65 / pixels, spacingAtCenter),
       power = 10 ** Math.floor(Math.log10(ideal));
     const grid = [1, 2, 5, 10].find((n) => n * power >= ideal) * power;
     const xmin = center[0] - span / 2,
@@ -363,15 +381,8 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   canvas.addEventListener('lostpointercapture', finish);
   new ResizeObserver(draw).observe(canvas);
   function restoreCamera(camera) {
-    if (
-      !Array.isArray(camera) ||
-      camera.length !== 3 ||
-      !camera.every(Number.isFinite)
-    )
-      return false;
+    if (!validCamera(camera)) return false;
     const [x, y, width] = camera;
-    if (Math.abs(x) > maxCameraCoordinate || Math.abs(y) > maxCameraCoordinate || width < 0.02 || width > 1e6)
-      return false;
     center = [x, y];
     span = width;
     draw();
@@ -383,7 +394,9 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     getCamera: () => [...center, span],
     restoreCamera,
     zoom(factor) {
-      span = Math.max(0.02, Math.min(1e6, span * factor));
+      const next = span * factor;
+      if (!validCamera([...center, next])) return;
+      span = next;
       draw();
     },
   };

@@ -750,11 +750,11 @@ $('fit').onclick = () => {
   persist();
 };
 $('zoom-in').onclick = () => {
-  board.zoom(0.8);
+  board.zoom(0.5);
   persist();
 };
 $('zoom-out').onclick = () => {
-  board.zoom(1.25);
+  board.zoom(2);
   persist();
 };
 $('settings').ontoggle = () => {
