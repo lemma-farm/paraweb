@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183c43" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="../assets/main-wFwJml4W.js"></script>
+    <script type="module" crossorigin src="../assets/main-DHxq9GFn.js"></script>
     <link rel="stylesheet" crossorigin href="../assets/main-DhVvVaEY.css">
   </head>
   <body>
@@ -154,6 +154,13 @@
           <section>
             <details id="settings">
               <summary>Solver parameters</summary>
+              <label class="stack">Logarithmic strain penalty
+                <select id="log-penalty" aria-describedby="log-formula">
+                  <option value="square-of-trace">Square of trace · PolyFEM default</option>
+                  <option value="trace-of-square">Trace of square · spectral</option>
+                </select>
+              </label>
+              <small id="log-formula"></small>
               <div id="parameters" class="parameters"></div>
               <div class="collision-settings">
                 <label class="check">
