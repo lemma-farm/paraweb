@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183f72" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="./assets/main-B7dqSkWK.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/main-xvf-decf.css">
+    <script type="module" crossorigin src="./assets/main-CfdcQ3vI.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/main-BNEWTGdH.css">
   </head>
   <body>
     <main>
@@ -187,13 +187,14 @@
             </fieldset>
             <small id="static-note" hidden>Minimize potential energy from the initial positions in one solve. Pins hold their initial positions.</small>
             <label class="stack">Elastic energy
-              <select id="log-penalty" aria-describedby="log-formula">
+              <select id="log-penalty" aria-describedby="log-formula material-note">
                 <option value="square-of-trace">Neo-Hookean · PolyFEM default</option>
-                <option value="trace-of-square">Spectral · trace of squared log</option>
-                <option value="squared-strain-log">Squared strain + log determinant</option>
+                <option value="squared-strain-neg-log">Squared strain − log determinant</option>
+                <option value="balanced-squared-strain">Squared strain + trace − log determinant</option>
               </select>
             </label>
             <div id="log-formula" class="material-formula" aria-live="polite"></div>
+            <small id="material-note" hidden></small>
             <div id="material-parameters" class="parameters"></div>
             <div class="material-coefficients">
               <div>μ = E / [2(1 + ν)] = <output id="mu-value"></output> (shear modulus)</div>
