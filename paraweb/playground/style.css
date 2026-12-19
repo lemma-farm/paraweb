@@ -585,68 +585,54 @@ summary {
 
 @media (min-width: 900px) {
   main {
-    max-width: min(1440px, calc(232svh - 260px));
-    padding: 14px 20px;
+    max-width: 1800px;
+    padding: 10px 14px;
   }
-  header { margin-bottom: 12px; }
-  h1 { font-size: 2.45rem; }
-  .drawing {
-    display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
-    align-items: start;
-  }
-  .inspector {
-    min-width: 0;
-    min-height: 0;
-    align-self: stretch;
-    contain: size;
-    overflow: auto;
-    border-inline-start: 1px solid var(--rule);
-    scrollbar-gutter: stable;
-  }
-  .inspector:has(#mesh-panel:not([hidden])) {
+  header {
     display: flex;
-    flex-direction: column;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 8px;
   }
-  .inspector:has(#mesh-panel:not([hidden])) .caption { display: contents; }
-  .inspector #hint, .inspector .mesh-counts {
-    color: #435e78;
-    font-size: 0.86rem;
+  h1 { font-size: 2rem; }
+  .drawing {
+    --inspector-width: clamp(248px, 21vw, 320px);
+    position: relative;
   }
-  .inspector:has(#mesh-panel:not([hidden])) #hint { padding: 14px 16px; }
-  .inspector:has(#mesh-panel:not([hidden])) .mesh-counts {
-    order: 1;
-    padding: 10px 16px;
+  .artboard {
+    width: calc(100% - var(--inspector-width));
+    aspect-ratio: 16 / 10;
+    max-height: max(320px, calc(100svh - 176px));
+  }
+  .artboard canvas { width: calc(100% + var(--inspector-width)); }
+  .inspector {
+    position: absolute;
+    inset: 0 0 auto auto;
+    width: var(--inspector-width);
+    max-height: 100%;
+    overflow: auto;
     background: #f7faff;
-    border-top: 1px solid var(--rule);
+    border-inline-start: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
   }
+  #mesh-panel, .timeline { background: white; }
   .caption {
     align-items: start;
     flex-direction: column;
-    padding: 12px 16px;
+    padding: 10px 12px;
+    gap: 5px;
     border-top: 0;
   }
-  #mesh-toolbar, #mesh-panel, .timeline { padding: 12px 16px; }
-  #mesh-panel {
-    flex: 1 0 auto;
-    display: flex;
-    flex-direction: column;
-  }
-  .vertex-inspector {
-    flex: 1;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
-    align-content: stretch;
-    padding-block: 4px;
-  }
+  #mesh-toolbar, #mesh-panel, .timeline { padding: 10px 12px; }
+  .vertex-inspector { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .vertex-inspector .pair {
     display: grid;
-    grid-template-columns: 1fr;
-    align-self: stretch;
-    align-content: space-evenly;
-    gap: 12px;
+    gap: 7px;
   }
-  .vertex-inspector .pair label { grid-template-columns: 1fr; }
+  .vertex-inspector .pair label {
+    grid-template-columns: minmax(6rem, 0.9fr) minmax(0, 1fr);
+    gap: 8px;
+  }
   .timeline-title { flex-wrap: wrap; }
   .trace-controls > label { min-width: 0; max-width: 100%; }
   #settings-panel { border-top: 0; padding-block: 12px; }

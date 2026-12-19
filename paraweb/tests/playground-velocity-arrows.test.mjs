@@ -22,3 +22,16 @@ test('the full velocity range fits the available canvas and preserves direction'
     assert.deepEqual(velocityTip(origin, dragged, 1, width, height), [width - 6, origin[1]]);
   }
 });
+
+test('arrows can use the space beneath the inspector and stop at either covered edge', () => {
+  const corner = {left: 600, bottom: 190};
+  for (const [origin, vector, tip] of [
+    [[300, 100], [448, 0], [594, 100]],
+    [[700, 300], [0, 448], [700, 196]],
+    [[300, 300], [448, 0], [794, 300]],
+  ]) {
+    assert.deepEqual(velocityTip(origin, vector, 1, 800, 400, corner), tip);
+    const velocity = velocityAtTip(origin, tip, 1, 800, 400, corner);
+    assert.deepEqual(velocity.map(Math.abs), vector);
+  }
+});

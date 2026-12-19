@@ -33,21 +33,26 @@ function fittedCamera(groups, aspect) {
 
 export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   const ctx = canvas.getContext('2d');
+  // Frame the mesh in the unobstructed area. The grid also accepts input below the inspector.
+  const frame = canvas.parentElement ?? canvas;
+  const inspector = frame.nextElementSibling;
+  let inspectorCorner;
   let center = [0, 0.8];
   let span = 3.2;
   let dragging = null;
   let hover = null;
   let pixels = 1;
+  let fitWhenVisible = false;
 
   function toScreen([x, y]) {
     return [
-      (x - center[0]) * pixels + canvas.clientWidth / 2,
+      (x - center[0]) * pixels + frame.clientWidth / 2,
       (center[1] - y) * pixels + canvas.clientHeight / 2,
     ];
   }
   function toWorld([x, y]) {
     return [
-      (x - canvas.clientWidth / 2) / pixels + center[0],
+      (x - frame.clientWidth / 2) / pixels + center[0],
       center[1] - (y - canvas.clientHeight / 2) / pixels,
     ];
   }
@@ -109,10 +114,13 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     const vector = force ? scene.forces?.[i] ?? [0, 0] : scene.velocities[i];
     return toWorld(velocityTip(
       toScreen(scene.initial[i]), vector, force ? 1 : scene.velocityMultiplier ?? 1,
-      canvas.clientWidth, canvas.clientHeight,
+      canvas.clientWidth, canvas.clientHeight, inspectorCorner,
     ));
   }
   function fit() {
+    // A settings-only link has no board dimensions until the first canvas tab opens.
+    fitWhenVisible = !frame.clientWidth || !canvas.clientHeight;
+    if (fitWhenVisible) return;
     const { scene, result, mode, paths, points } = current();
     const reference = [scene.rest, scene.initial];
     // Include the floor height without pulling a translated scene toward x=0.
@@ -125,8 +133,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       // Rejected trials are overlays. Their proposed displacements can dwarf the mesh.
       for (const path of paths) trajectory.push(path.start, path.end);
     }
-    // A settings link can open with the 3:2 artboard hidden and no saved camera.
-    const aspect = canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : 3 / 2;
+    const aspect = frame.clientWidth / canvas.clientHeight;
     const [x, y, width] = fittedCamera(trajectory, aspect) ??
       fittedCamera([points], aspect) ?? fittedCamera(reference, aspect) ?? [0, 0.5, 3.2];
     center = [x, y];
@@ -138,6 +145,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
+    if (fitWhenVisible) return fit();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (
       canvas.width !== Math.round(w * dpr) ||
@@ -149,14 +157,17 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = emptyColor;
     ctx.fillRect(0, 0, w, h);
-    pixels = w / span;
+    pixels = frame.clientWidth / span;
+    inspectorCorner = w > frame.clientWidth && inspector
+      ? { left: frame.clientWidth, bottom: inspector.offsetHeight }
+      : undefined;
     // Keep tick indices representable when zoomed into a remote part of a trace.
     const spacingAtCenter = 2 * Number.EPSILON * Math.max(Math.abs(center[0]), Math.abs(center[1]));
     const ideal = Math.max(65 / pixels, spacingAtCenter),
       power = 10 ** Math.floor(Math.log10(ideal));
     const grid = [1, 2, 5, 10].find((n) => n * power >= ideal) * power;
     const xmin = center[0] - span / 2,
-      xmax = center[0] + span / 2,
+      xmax = xmin + w / pixels,
       ymin = center[1] - h / (2 * pixels),
       ymax = center[1] + h / (2 * pixels);
     ctx.font = '11px ui-monospace, monospace';
@@ -410,7 +421,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       mode === 'velocity' || mode === 'force'
         ? velocityAtTip(
             toScreen(scene.initial[dragging.vertex]), toScreen(p), mode === 'force' ? 1 : scene.velocityMultiplier ?? 1,
-            canvas.clientWidth, canvas.clientHeight,
+            canvas.clientWidth, canvas.clientHeight, inspectorCorner,
           )
         : p;
     onDrag(
@@ -435,9 +446,12 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   canvas.addEventListener('pointerup', finish);
   canvas.addEventListener('pointercancel', finish);
   canvas.addEventListener('lostpointercapture', finish);
-  new ResizeObserver(draw).observe(canvas);
+  const resize = new ResizeObserver(draw);
+  resize.observe(canvas);
+  if (inspector) resize.observe(inspector);
   function restoreCamera(camera) {
     if (!validCamera(camera)) return false;
+    fitWhenVisible = false;
     const [x, y, width] = camera;
     center = [x, y];
     span = width;
@@ -447,7 +461,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   return {
     draw,
     fit,
-    getCamera: () => [...center, span],
+    getCamera: () => fitWhenVisible ? undefined : [...center, span],
     restoreCamera,
     zoom(factor) {
       const next = span * factor;
