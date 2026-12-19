@@ -27,9 +27,8 @@ const tools = ['move', 'add', 'face', 'remove-face'];
 const labels = {
   dt: 'Time step (s)',
   steps: 'Time steps',
-  young: 'Young’s modulus',
-  poisson: 'Poisson ratio',
-  density: 'Density',
+  young: 'E (Young’s modulus)',
+  poisson: 'ν (Poisson’s ratio)',
   gravity: 'Gravity',
   groundY: 'Ground height',
   dHat: 'Barrier distance',
@@ -39,6 +38,12 @@ const labels = {
   armijo: 'Armijo coefficient',
   shrink: 'Backtrack factor',
   maxTrials: 'Max line-search trials',
+};
+const neoHookeanBase = 'W(F) = (μ/2)(tr(FᵀF) − 2) − μ log(det F)';
+const materialFormulas = {
+  'square-of-trace': neoHookeanBase + ' + (λ/2)[log(det F)]²',
+  'trace-of-square': neoHookeanBase + ' + (λ/8) tr([log(FᵀF)]²)',
+  'squared-strain-log': 'W(F) = ‖FᵀF − I‖<sub>F</sub>² + μ log(det F)',
 };
 const hints = {
   rest: 'Drag a vertex to edit the rest mesh.',
@@ -220,6 +225,10 @@ function updateCoordinates() {
     $(id).min = -limit;
     $(id).max = limit;
   }
+  const velocity = mode === 'velocity';
+  $('vertex-speed-row').hidden = !velocity;
+  const speed = !p || !velocity ? null : scene.pinned.includes(selected) ? 0 : Math.hypot(...p);
+  $('vertex-speed').value = speed === null ? '—' : numeric(speed) + ' units/s';
   $('x').value = p?.[0] ?? '';
   $('y').value = p?.[1] ?? '';
   const locked =
@@ -277,7 +286,8 @@ function refresh() {
   }
   const maximumSpeed = maxDrawnSpeed * (scene.velocityMultiplier ?? 1);
   $('velocity-multiplier-note').textContent =
-    'An arrow reaching the edge sets ' + maximumSpeed + ' mesh units/s. Arrow length uses a logarithmic scale.';
+    'A vector of length 1 (vertex to canvas edge) corresponds to ' + maximumSpeed +
+    ' units/s. Shorter arrows use a logarithmic scale.';
   $('pin').disabled = selected < 0;
   $('pin').checked = scene.pinned.includes(selected);
   $('vertex').replaceChildren(
@@ -298,13 +308,19 @@ function refresh() {
   $('hint').textContent = hint;
   for (const name of Object.keys(labels))
     $('param-' + name).value = scene.params[name];
+  $('density-value').value = String(scene.params.density);
   $('param-collision').checked = scene.params.collision;
-  $('collision-parameters').hidden = !scene.params.collision;
-  const spectral = scene.params.logPenalty === 'trace-of-square';
-  $('log-penalty').value = spectral ? 'trace-of-square' : 'square-of-trace';
-  $('log-formula').textContent = spectral
-    ? 'λ/8 · tr((log C)²), where C = FᵀF'
-    : 'λ/8 · [tr(log C)]², where C = FᵀF';
+  const selfCollision = scene.params.selfCollision ?? scene.params.collision;
+  $('param-selfCollision').checked = selfCollision;
+  $('collision-parameters').hidden = !scene.params.collision && !selfCollision;
+  $('param-groundY').parentElement.hidden = !scene.params.collision;
+  const { young, poisson, logPenalty = 'square-of-trace' } = scene.params;
+  const mu = young / (2 * (1 + poisson));
+  $('log-penalty').value = logPenalty;
+  $('log-formula').innerHTML = materialFormulas[logPenalty];
+  $('mu-value').value = numeric(mu);
+  $('lambda-row').hidden = logPenalty === 'squared-strain-log';
+  $('lambda-value').value = numeric(2 * mu * poisson / (1 - 2 * poisson));
   $('backend').value = scene.backend;
   const parity = result?.parity;
   $('parity-status').hidden = !parity;
@@ -647,7 +663,10 @@ for (const [name, label] of Object.entries(labels)) {
     input.max = limits[1];
   }
   wrapper.append(label, input);
-  const group = ['groundY', 'dHat', 'kappa'].includes(name) ? 'collision-parameters' : 'parameters';
+  let group = 'parameters';
+  if (['young', 'poisson'].includes(name)) group = 'material-parameters';
+  if (name === 'gravity') group = 'physics-parameters';
+  if (['groundY', 'dHat', 'kappa'].includes(name)) group = 'collision-parameters';
   $(group).append(wrapper);
   input.onchange = () => {
     if (!input.checkValidity() || !Number.isFinite(input.valueAsNumber)) {
@@ -663,8 +682,9 @@ for (const [name, label] of Object.entries(labels)) {
 }
 $('log-penalty').onchange = () => {
   invalidate();
-  if ($('log-penalty').value === 'trace-of-square') scene.params.logPenalty = 'trace-of-square';
-  else delete scene.params.logPenalty;
+  const material = $('log-penalty').value;
+  if (material === 'square-of-trace') delete scene.params.logPenalty;
+  else scene.params.logPenalty = material;
   refresh();
   persist();
 };
@@ -689,13 +709,16 @@ for (const [id, setScale] of [
     persist();
   };
 }
-const collision = $('param-collision');
-collision.onchange = () => {
-  invalidate();
-  scene.params.collision = collision.checked;
-  refresh();
-  persist();
-};
+// Older links used one switch for both ground and self-contact.
+for (const name of ['collision', 'selfCollision']) {
+  $('param-' + name).onchange = () => {
+    invalidate();
+    scene.params.collision = $('param-collision').checked;
+    scene.params.selfCollision = $('param-selfCollision').checked;
+    refresh();
+    persist();
+  };
+}
 $('fit').onclick = () => {
   board.fit();
   persist();

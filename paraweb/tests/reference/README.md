@@ -31,3 +31,7 @@ node --test paraweb/tests/reference/upstream.test.mjs
 ## Spectral material
 
 `polyfem-spectral.json` records five native steps from a unit triangle initially stretched by factors 1.25 and 0.8, with its origin pinned. The native CLI used the same pinned revision plus `paraweb/polyfem-wasm/spectral-log.patch`. Regenerate with `generate_upstream.py --spectral --binary /path/to/patched/PolyFEM_bin` using the project Python. Both upstream comparison commands include this fixture. The material tests separately check the potential and first Newton direction against closed-form principal-stretch expressions.
+
+## Squared strain and log determinant
+
+`polyfem-squared-strain.json` records five native steps of a sheared, compressed unit triangle with two pinned vertices. Build the pinned desktop CLI with `paraweb/polyfem-wasm/squared-strain.patch`, then run `./.polyfem-env/bin/python paraweb/tests/reference/generate_upstream.py --squared-strain --binary /path/to/PolyFEM_bin` from the repository root. The analytic tests also check energy and Newton direction at identity, where the positive log-determinant term gives nonzero stress.

@@ -1,0 +1,157 @@
+diff --git a/json-specs/elastic-material-parameters.json b/json-specs/elastic-material-parameters.json
+index c4ebf64..b7e71d0 100644
+--- a/json-specs/elastic-material-parameters.json
++++ b/json-specs/elastic-material-parameters.json
+@@ -20,6 +20,7 @@
+             "FixedCorotational",
+             "VolumePenalty",
+             "AMIPS",
++            "SquaredStrainLog2D",
+             "InversionBarrier"
+         ],
+         "doc": "Elastic material type"
+@@ -420,6 +421,40 @@
+         ],
+         "doc": "Material Parameters including ID"
+     },
++    {
++        "pointer": "/",
++        "type": "object",
++        "type_name": "SquaredStrainLog2D",
++        "required": [
++            "type",
++            "E",
++            "nu"
++        ],
++        "optional": [
++            "id",
++            "rho",
++            "phi",
++            "psi"
++        ],
++        "doc": "Material Parameters including ID, Young's modulus ($E$), Poisson's ratio ($\\nu$), density ($\\rho$)"
++    },
++    {
++        "pointer": "/",
++        "type": "object",
++        "type_name": "SquaredStrainLog2D",
++        "required": [
++            "type",
++            "lambda",
++            "mu"
++        ],
++        "optional": [
++            "id",
++            "rho",
++            "phi",
++            "psi"
++        ],
++        "doc": "Material Parameters including ID, Lamé first ($\\lambda$), Lamé second ($\\mu$), density ($\\rho$)"
++    },
+     {
+         "pointer": "/",
+         "type": "object",
+diff --git a/src/polyfem/assembler/AssemblerUtils.cpp b/src/polyfem/assembler/AssemblerUtils.cpp
+index ecaabb3..5beb5fa 100644
+--- a/src/polyfem/assembler/AssemblerUtils.cpp
++++ b/src/polyfem/assembler/AssemblerUtils.cpp
+@@ -14,6 +14,7 @@
+ #include <polyfem/assembler/MooneyRivlin3ParamSymbolic.hpp>
+ #include <polyfem/assembler/SumModel.hpp>
+ #include <polyfem/assembler/AMIPSEnergy.hpp>
++#include <polyfem/assembler/SquaredStrainLog2D.hpp>
+ #include <polyfem/assembler/MultiModel.hpp>
+ #include <polyfem/assembler/NavierStokes.hpp>
+ #include <polyfem/assembler/NeoHookeanElasticity.hpp>
+@@ -125,6 +126,8 @@ namespace polyfem
+ 
+ 			else if (formulation == "AMIPS")
+ 				return std::make_shared<AMIPSEnergy>();
++			else if (formulation == "SquaredStrainLog2D")
++				return std::make_shared<SquaredStrainLog2D>();
+ 			else if (formulation == "FixedCorotational")
+ 				return std::make_shared<FixedCorotational>();
+ 
+@@ -283,6 +286,7 @@ namespace polyfem
+ 				"FixedCorotational",
+ 				"VolumePenalty",
+ 				"AMIPS",
++				"SquaredStrainLog2D",
+ 				"MaterialSum",
+ 				"MultiModels"};
+ 
+diff --git a/src/polyfem/assembler/GenericElasticOther.cpp b/src/polyfem/assembler/GenericElasticOther.cpp
+index f30e514..26c46a3 100644
+--- a/src/polyfem/assembler/GenericElasticOther.cpp
++++ b/src/polyfem/assembler/GenericElasticOther.cpp
+@@ -1,5 +1,6 @@
+ #include "VolumePenalty.hpp"
+ #include "AMIPSEnergy.hpp"
++#include "SquaredStrainLog2D.hpp"
+ 
+ #include "GenericElastic.cpp"
+ 
+@@ -7,4 +8,5 @@ namespace polyfem::assembler
+ {
+ 	template class GenericElastic<VolumePenalty>;
+ 	template class GenericElastic<AMIPSEnergy>;
++	template class GenericElastic<SquaredStrainLog2D>;
+ } // namespace polyfem::assembler
+diff --git a/src/polyfem/assembler/SquaredStrainLog2D.hpp b/src/polyfem/assembler/SquaredStrainLog2D.hpp
+new file mode 100644
+index 0000000..3abac22
+--- /dev/null
++++ b/src/polyfem/assembler/SquaredStrainLog2D.hpp
+@@ -0,0 +1,40 @@
++#pragma once
++
++#include <polyfem/assembler/GenericElastic.hpp>
++#include <polyfem/assembler/MatParams.hpp>
++
++namespace polyfem::assembler
++{
++	// Literal 2D energy ||F^T F - I||_F^2 + mu log(det F).
++	class SquaredStrainLog2D : public GenericElastic<SquaredStrainLog2D>
++	{
++	public:
++		std::string name() const override { return "SquaredStrainLog2D"; }
++		bool allow_inversion() const override { return false; }
++		std::map<std::string, ParamFunc> parameters() const override { return {}; }
++
++		void add_multimaterial(int index, const json &params, const Units &units, const io::ResourceIO &resources) override
++		{
++			if (size() != 2)
++				log_and_throw_error("SquaredStrainLog2D requires a 2D mesh.");
++			params_.add_multimaterial(index, params, false, units.stress(), resources);
++		}
++
++		template <typename T>
++		T elastic_energy(const RowVectorNd &p, double t, int el_id, const DefGradMatrix<T> &F) const
++		{
++			double lambda, mu;
++			params_.lambda_mu(p, p, t, el_id, lambda, mu);
++			const T J = polyfem::utils::determinant(F);
++			if (J <= 0.0)
++				return T(std::numeric_limits<double>::infinity());
++			const T xx = F(0, 0) * F(0, 0) + F(1, 0) * F(1, 0) - 1.0;
++			const T yy = F(0, 1) * F(0, 1) + F(1, 1) * F(1, 1) - 1.0;
++			const T xy = F(0, 0) * F(0, 1) + F(1, 0) * F(1, 1);
++			return xx * xx + yy * yy + 2.0 * xy * xy + mu * log(J);
++		}
++
++	private:
++		LameParameters params_;
++	};
++} // namespace polyfem::assembler
+diff --git a/src/polyfem/varforms/VarFormFactory.cpp b/src/polyfem/varforms/VarFormFactory.cpp
+index 039d122..6c815c0 100644
+--- a/src/polyfem/varforms/VarFormFactory.cpp
++++ b/src/polyfem/varforms/VarFormFactory.cpp
+@@ -49,6 +49,7 @@ namespace polyfem::varform
+ 				   || formulation == "HGODispersion"
+ 				   || formulation == "ActiveFiber"
+ 				   || formulation == "AMIPS"
++				   || formulation == "SquaredStrainLog2D"
+ 				   || formulation == "FixedCorotational";
+ 		}
+ 

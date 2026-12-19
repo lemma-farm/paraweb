@@ -117,9 +117,11 @@ function checkScene(scene) {
       throw new Error(`Invalid parameter ${name}.`);
     }
   }
-  if (scene.params.logPenalty !== undefined && scene.params.logPenalty !== 'trace-of-square')
-    throw new Error('Unknown logarithmic strain penalty.');
-  if (typeof scene.params.collision !== 'boolean') throw new Error('Invalid collision setting.');
+  if (scene.params.logPenalty !== undefined && !['trace-of-square', 'squared-strain-log'].includes(scene.params.logPenalty))
+    throw new Error('Unknown elastic material.');
+  if (typeof scene.params.collision !== 'boolean' ||
+      (scene.params.selfCollision !== undefined && typeof scene.params.selfCollision !== 'boolean'))
+    throw new Error('Invalid collision setting.');
 }
 
 export function encodeState(scene, view) {

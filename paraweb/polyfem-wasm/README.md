@@ -16,4 +16,11 @@ The worker makes a fresh module, places the PolyFEM inputs into its in-memory fi
 
 The cross-build omits Python, MPI, OpenMP, optimization, MISO and external vendor sparse solvers. Solver sources and their patches stay under `.tools/polyfem-web/` so rebuilding the browser engines leaves the desktop installation available for numerical cross-checks.
 
-The optional 2D `SpectralLog2D` material is registered by `spectral-log.patch`. It keeps the neo-Hookean μ term and replaces λ/8 times the squared trace of log C with λ/8 times the trace of (log C)², for C = FᵀF. PolyFEM’s GenericElastic assembler automatically differentiates this density. The default `NeoHookean` takes the original upstream path. To use the spectral option on desktop, apply `spectral-log.patch` to the same pinned upstream revision before building the CLI.
+The default `NeoHookean` uses upstream PolyFEM. With deformation gradient F and det F > 0 its energy is μ/2 · (tr(FᵀF) − 2) − μ log(det F) + λ/2 · (log(det F))². The optional 2D materials register in PolyFEM’s GenericElastic assembler. It differentiates their energy densities to compute stress and the Newton Hessian.
+
+- `SpectralLog2D` replaces the last term with λ/8 · tr([log(FᵀF)]²). The matrix square is inside the trace.
+- `SquaredStrainLog2D` uses ‖FᵀF − I‖²_F + μ log(det F). The squared Frobenius norm sums the squares of all four entries. Its coefficient is one. Only μ (shear modulus) enters the energy, with μ = E / [2(1 + ν)]. At F = I the stress is μI. For positive μ the energy decreases without bound along F = diag(s, 1) as s approaches zero from above.
+
+Apply `spectral-log.patch` and `squared-strain.patch` to the same pinned upstream revision to build these materials into the desktop CLI.
+
+`self-contact.patch` adds an optional `contact.self_contact` input, enabled by default. When false, the IPC collision mesh accepts pairs with one obstacle vertex and one deformable vertex. This filters contact candidates for both barrier assembly and continuous collision detection. The editor includes the stationary ground obstacle only when ground contact is selected. An unpatched desktop solver can run mesh-only scenes by omitting the ground obstacle. Ground-only scenes require this patch.

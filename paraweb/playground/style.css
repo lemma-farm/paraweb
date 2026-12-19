@@ -246,6 +246,41 @@ summary:focus-visible {
   font-size: 0.82rem;
   padding: 6px;
 }
+.vertex-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0 8px;
+  font-size: 0.85rem;
+}
+.pin-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pin-control input {
+  margin: 0;
+}
+#velocity-multiplier-label {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+#vertex-speed-row {
+  font-size: 0.85rem;
+  margin: 0 0 8px;
+}
+#vertex-speed {
+  font-variant-numeric: tabular-nums;
+}
+.density-value {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+.density-value output {
+  align-self: center;
+}
 .pair > * {
   flex: 1;
   min-width: 0;
@@ -271,6 +306,23 @@ select {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 12px;
+}
+#settings {
+  margin-bottom: 12px;
+}
+.material-formula {
+  padding: 8px 10px;
+  background: #f3f6f3;
+  border-inline-start: 2px solid #80a39a;
+  font: 1.03rem/1.5 Georgia, serif;
+}
+.material-coefficients {
+  display: grid;
+  gap: 4px;
+  margin-top: 9px;
+  color: #425a57;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
 }
 .collision-settings {
   margin-top: 14px;

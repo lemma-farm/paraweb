@@ -12,8 +12,10 @@ const compact = await readFile(new URL('../../playground/native/solver.wasm', im
 const { cases: [fixture] } = JSON.parse(await readFile(new URL('./polyfem-spectral.json', import.meta.url)));
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, a + ' vs ' + b);
 
-test('both log penalties preserve their selection in links', () => {
-  for (const scene of [defaultScene(), fixture.scene]) {
+const { cases: [squaredFixture] } = JSON.parse(await readFile(new URL('./polyfem-squared-strain.json', import.meta.url)));
+
+test('all material selections survive a shared link', () => {
+  for (const scene of [defaultScene(), fixture.scene, squaredFixture.scene]) {
     const view = { mode: 'replay', step: 1, iteration: 0, trial: 0, detail: true };
     assert.deepEqual(readState(encodeState(scene, view)).scene, scene);
   }
@@ -54,6 +56,40 @@ for (const [label, sx, sy, angle] of [
         const direction = [[0, 0], [c * delta(sx), s * delta(sx)], [-s * delta(sy), c * delta(sy)]];
         direction.forEach((v, i) => v.forEach((x, d) => near(first.direction[i][d], x)));
       }
+    }
+  });
+}
+
+for (const [label, u, v] of [['identity', 0, 1], ['shear and compression', 0.25, 0.875]]) {
+  test('squared Frobenius strain plus log determinant at ' + label, async () => {
+    const scene = structuredClone(squaredFixture.scene);
+    scene.initial[2] = [u, v];
+    const p = scene.params;
+    p.steps = 1;
+    const mu = p.young / (2 * (1 + p.poisson));
+    const weight = p.dt ** 2 / 2, mass = p.density / 6;
+
+    // Pinning the first two nodes gives F = [[1,u],[0,v]] throughout the solve.
+    // The squared Frobenius term reduces to 2u² + (u² + v² − 1)².
+    const strain = u * u + v * v - 1;
+    const energy = weight * (2 * u * u + strain * strain + mu * Math.log(v));
+    const gx = weight * 4 * u * (1 + strain);
+    const gy = weight * (4 * v * strain + mu / v);
+    const xx = mass + weight * (4 * (1 + strain) + 8 * u * u);
+    const yy = mass + weight * (4 * strain + 8 * v * v - mu / (v * v));
+    const xy = weight * 8 * u * v;
+    const determinant = xx * yy - xy * xy;
+    const dx = (xy * gy - yy * gx) / determinant;
+    const dy = (xy * gx - xx * gy) / determinant;
+    const js = simulate(scene);
+    assert.deepEqual(js, await simulateWasm(scene, undefined, compact));
+    const full = await simulatePolyfem(scene, undefined, opts => createPolyFEM({ ...opts, wasmBinary }));
+    for (const result of [js, full]) {
+      assert.equal(result.failure, null);
+      const first = result.steps[0].iterations[0];
+      near(first.energy, energy);
+      near(first.direction[2][0], dx);
+      near(first.direction[2][1], dy);
     }
   });
 }

@@ -1,0 +1,45 @@
+diff --git a/json-specs/input-spec.json b/json-specs/input-spec.json
+index 5588f88..b2faec3 100644
+--- a/json-specs/input-spec.json
++++ b/json-specs/input-spec.json
+@@ -1126,6 +1126,7 @@
+         "type": "object",
+         "optional": [
+             "enabled",
++            "self_contact",
+             "dhat",
+             "dhat_percentage",
+             "epsv",
+@@ -1240,6 +1241,12 @@
+         "type": "float",
+         "doc": "Control the smoothness of normal angle contraints of contact pairs."
+     },
++    {
++        "pointer": "/contact/self_contact",
++        "default": true,
++        "type": "bool",
++        "doc": "Allow contact between deformable mesh vertices and primitives."
++    },
+     {
+         "pointer": "/contact/enabled",
+         "default": false,
+diff --git a/src/polyfem/varforms/NonlinearElasticVarForm.cpp b/src/polyfem/varforms/NonlinearElasticVarForm.cpp
+index 98ceba6..1e905dd 100644
+--- a/src/polyfem/varforms/NonlinearElasticVarForm.cpp
++++ b/src/polyfem/varforms/NonlinearElasticVarForm.cpp
+@@ -516,10 +516,11 @@ namespace polyfem::varform
+ 			is_on_surface, is_orientable_vertex, is_fixed_vertex, collision_vertices, collision_edges, collision_triangles,
+ 			displacement_map);
+ 
+-		collision_mesh_.can_collide = [&collision_mesh_, num_fe_collision_vertices](size_t vi, size_t vj) {
+-			// obstacles do not collide with other obstacles
+-			return collision_mesh_.to_full_vertex_id(vi) < num_fe_collision_vertices
+-				   || collision_mesh_.to_full_vertex_id(vj) < num_fe_collision_vertices;
++		const bool self_contact = args.at("contact").value("self_contact", true);
++		collision_mesh_.can_collide = [&collision_mesh_, num_fe_collision_vertices, self_contact](size_t vi, size_t vj) {
++			const bool i_is_mesh = collision_mesh_.to_full_vertex_id(vi) < num_fe_collision_vertices;
++			const bool j_is_mesh = collision_mesh_.to_full_vertex_id(vj) < num_fe_collision_vertices;
++			return i_is_mesh != j_is_mesh || (self_contact && i_is_mesh && j_is_mesh);
+ 		};
+ 
+ 		collision_mesh_.init_area_jacobians();

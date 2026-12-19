@@ -9,9 +9,11 @@ const area2 = (x, a, b, c) =>
 
 function geometry(scene) {
   const { rest, initial, velocities, triangles, pinned } = scene;
-  if (scene.params.logPenalty !== undefined && scene.params.logPenalty !== 'trace-of-square')
-    throw new Error('Unknown logarithmic strain penalty.');
+  if (scene.params.logPenalty !== undefined && !['trace-of-square', 'squared-strain-log'].includes(scene.params.logPenalty))
+    throw new Error('Unknown elastic material.');
   const params = { armijo: 1e-4, shrink: 0.5, maxTrials: 40, ...scene.params };
+  // Older scene links used one flag for both the ground and the mesh boundary.
+  params.selfCollision ??= params.collision !== false;
   const n = rest.length;
   for (const array of [rest, initial, velocities]) {
     if (array.length !== n || !array.every((v) => v.length === 2 && v.every(Number.isFinite))) {
@@ -93,13 +95,15 @@ function geometry(scene) {
     });
   }
   if (mass.some((m) => m === 0)) throw new Error('Include every vertex in a triangle before running.');
-  const boundary = [...edges.values()].filter((e) => e.uses === 1);
-  const vertices = new Set(boundary.flatMap((e) => [e.a, e.b]));
   const candidates = [];
-  for (const p of vertices)
-    for (const { a, b } of boundary) {
-      if (p !== a && p !== b) candidates.push([p, a, b]);
-    }
+  if (params.selfCollision) {
+    const boundary = [...edges.values()].filter((e) => e.uses === 1);
+    const vertices = new Set(boundary.flatMap((e) => [e.a, e.b]));
+    for (const p of vertices)
+      for (const { a, b } of boundary) {
+        if (p !== a && p !== b) candidates.push([p, a, b]);
+      }
+  }
   return { params, mass, elements, candidates, free, n };
 }
 
@@ -107,7 +111,7 @@ function checkLayout(x, model, name) {
   for (const { ids, det } of model.elements) {
     if (area2(x, ...ids) / det <= 1e-10) throw new Error(name + ' has an inverted or degenerate triangle.');
   }
-  if (model.params.collision === false) return;
+  if (!model.params.selfCollision) return;
   // Separating-axis test: touching along mesh seams is allowed, overlapping interiors are not.
   for (let i = 0; i < model.elements.length; ++i)
     for (let j = 0; j < i; ++j) {
@@ -170,7 +174,36 @@ function logStretchShape(u) {
   return [h * h, d1, (1 - (1 + 2 * u) * d1) / (2 * u * (1 + u))];
 }
 
-// Backward Euler minimizes inertia + dt² (plane-strain neo-Hookean energy + contact).
+// Differentiate S = FᵀF − I along each nodal displacement. A symmetric
+// off-diagonal entry occurs twice in the Frobenius inner product.
+function squaredStrainEnergy(a, b, c, d, J, logJ, mu, w, gx, gy, dofs, g, H) {
+  const xx = a * a + c * c - 1, xy = a * b + c * d, yy = b * b + d * d - 1;
+  const energy = w * (xx * xx + 2 * xy * xy + yy * yy + mu * logJ);
+  if (!g) return energy;
+  const strain = [], logDet = [];
+  for (let r = 0; r < 6; r++) {
+    const i = r >> 1, x = gx[i], y = gy[i];
+    const fx = r % 2 ? c : a, fy = r % 2 ? d : b;
+    const dxx = 2 * fx * x, dxy = fx * y + fy * x, dyy = 2 * fy * y;
+    strain.push([dxx, dxy, dyy]);
+    logDet.push((r % 2 ? a * y - b * x : d * x - c * y) / J);
+    g[dofs[r]] += w * (2 * (xx * dxx + 2 * xy * dxy + yy * dyy) + mu * logDet[r]);
+  }
+  for (let r = 0; r < 6; r++) {
+    const i = r >> 1, [rx, rxy, ry] = strain[r];
+    for (let s = 0; s < 6; s++) {
+      const j = s >> 1, [sx, sxy, sy] = strain[s];
+      const curvature = (r % 2 === s % 2)
+        ? gx[i] * (xx * gx[j] + xy * gy[j]) + gy[i] * (xy * gx[j] + yy * gy[j]) : 0;
+      // d² log(det F)[A,B] = −tr(F⁻¹ A F⁻¹ B).
+      const logH = -logDet[2 * i + s % 2] * logDet[2 * j + r % 2];
+      H[dofs[r]][dofs[s]] += w * (2 * (rx * sx + 2 * rxy * sxy + ry * sy) + 4 * curvature + mu * logH);
+    }
+  }
+  return energy;
+}
+
+// Backward Euler minimizes inertia + dt² (elastic energy + contact).
 // g and H are the gradient and Hessian of this same scalar incremental potential.
 function evaluate(x, predicted, model, derivatives) {
   const { params: p, mass, elements, candidates, n } = model;
@@ -206,6 +239,10 @@ function evaluate(x, predicted, model, derivatives) {
     if (!(J > 0)) return { energy: Infinity };
     const logJ = Math.log(J),
       w = area * p.dt * p.dt;
+    if (p.logPenalty === 'squared-strain-log') {
+      energy += squaredStrainEnergy(a, b, c, d, J, logJ, mu, w, gx, gy, dofs, g, H);
+      continue;
+    }
     // ||F||² - 2 det(F) = (a - d)² + (b + c)², including for large rotations.
     const shear = 0.5 * ((a - d) ** 2 + (b + c) ** 2);
     const spectral = p.logPenalty === 'trace-of-square' && lambda !== 0;
@@ -247,18 +284,19 @@ function evaluate(x, predicted, model, derivatives) {
       }
     }
   }
-  if (p.collision === false) return { energy, g, H };
   const h2 = p.dHat * p.dHat,
     stiffness = p.kappa * p.dt * p.dt;
-  for (let i = 1; i < 2 * n; i += 2) {
-    const gap = x[i] - p.groundY;
-    if (!(gap > 0)) return { energy: Infinity };
-    if (gap >= p.dHat) continue;
-    const [v, d1, d2] = barrier(gap * gap, h2, stiffness);
-    energy += v;
-    if (g) {
-      g[i] += 2 * gap * d1;
-      H[i][i] += 4 * gap * gap * d2 + 2 * d1;
+  if (p.collision !== false) {
+    for (let i = 1; i < 2 * n; i += 2) {
+      const gap = x[i] - p.groundY;
+      if (!(gap > 0)) return { energy: Infinity };
+      if (gap >= p.dHat) continue;
+      const [v, d1, d2] = barrier(gap * gap, h2, stiffness);
+      energy += v;
+      if (g) {
+        g[i] += 2 * gap * d1;
+        H[i][i] += 4 * gap * gap * d2 + 2 * d1;
+      }
     }
   }
   for (const [v, a, b] of candidates) {
@@ -341,9 +379,10 @@ function pathObstruction(x, dx, alpha, model) {
     const minimumAt = A > 0 ? Math.max(0, Math.min(alpha, -B / (2 * A))) : alpha;
     if (C + minimumAt * (B + minimumAt * A) <= 1e-10) return 'Triangle inversion';
   }
-  if (model.params.collision === false) return null;
-  for (let i = 1; i < x.length; i += 2) {
-    if (x[i] + alpha * dx[i] <= model.params.groundY) return 'Ground contact';
+  if (model.params.collision !== false) {
+    for (let i = 1; i < x.length; i += 2) {
+      if (x[i] + alpha * dx[i] <= model.params.groundY) return 'Ground contact';
+    }
   }
   for (const [p, a, b] of model.candidates) {
     if (!segmentTrajectoryClear(x, dx, alpha, p, a, b)) return 'Continuous contact bound';
@@ -451,12 +490,10 @@ export function prepareScene(scene) {
     v = Float64Array.from(scene.velocities.flat());
   checkLayout(Float64Array.from(scene.rest.flat()), model, 'Rest mesh');
   checkLayout(x, model, 'Initial mesh');
-  if (scene.params.collision !== false) {
-    if (scene.initial.some((p) => p[1] <= scene.params.groundY))
-      throw new Error('Move all initial vertices above the ground.');
-    for (const [p, a, b] of model.candidates) {
-      if (distance(x, p, a, b).q <= 1e-24) throw new Error('Separate coincident initial contact features.');
-    }
+  if (scene.params.collision !== false && scene.initial.some((p) => p[1] <= scene.params.groundY))
+    throw new Error('Move all initial vertices above the ground.');
+  for (const [p, a, b] of model.candidates) {
+    if (distance(x, p, a, b).q <= 1e-24) throw new Error('Separate coincident initial contact features.');
   }
   for (const i of scene.pinned) {
     v[2 * i] = 0;

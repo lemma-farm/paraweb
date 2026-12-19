@@ -147,6 +147,7 @@ const paramKeys = [
   'shrink',
   'maxTrials',
   'logPenalty',
+  'selfCollision',
 ];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const baseVelocities = (scene, defaults) =>

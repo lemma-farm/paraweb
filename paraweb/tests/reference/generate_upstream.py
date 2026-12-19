@@ -74,14 +74,23 @@ def spectral_stretch():
     return scene
 
 
-def generate(binary, workspace, target, spectral=False):
+def squared_strain_shear():
+    scene = spectral_stretch()
+    scene.update(initial=[[0, 0], [1, 0], [0.25, 0.875]], pinned=[0, 1])
+    scene["params"].update(young=2.6, logPenalty="squared-strain-log")
+    return scene
+
+
+def generate(binary, workspace, target, material):
     impact = fixture(True)
     impact["params"]["dt"] = 0.055
     impact["velocities"] = [[0, -4]] * 3
     scenes = [("clamped-triangle", fixture(False)), ("ground-impact", fixture(True)),
               ("ccd-ground-impact", impact), ("interior-pin-and-detached-island", disconnected_patch())]
-    if spectral:
+    if material == "spectral":
         scenes = [("spectral-area-preserving-stretch", spectral_stretch())]
+    elif material == "squared-strain":
+        scenes = [("squared-strain-shear", squared_strain_shear())]
     cases = []
     for name, scene in scenes:
         scene["backend"] = "polyfem"
@@ -101,9 +110,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / ".tools/polyfem-build/PolyFEM_bin")
     parser.add_argument("--keep-inputs", type=Path)
-    parser.add_argument("--spectral", action="store_true", help="Generate the SpectralLog2D reference using a patched native binary")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--spectral", action="store_const", dest="material", const="spectral")
+    group.add_argument("--squared-strain", action="store_const", dest="material", const="squared-strain")
+    parser.set_defaults(material="upstream")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
-        target = args.output or HERE / ("polyfem-spectral.json" if args.spectral else "polyfem-upstream.json")
-        generate(args.binary.resolve(), (args.keep_inputs or Path(temporary)).resolve(), target, args.spectral)
+        target = args.output or HERE / f"polyfem-{args.material}.json"
+        generate(args.binary.resolve(), (args.keep_inputs or Path(temporary)).resolve(), target, args.material)

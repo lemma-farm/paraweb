@@ -60,3 +60,26 @@ test('full-length velocity has the same maximum speed at any heading, on the wir
   const restored = readState(encodeState(old, view));
   assert.deepEqual(restored.scene, old);
 });
+
+test('independent ground and self-contact flags survive shared links', () => {
+  for (const collision of [false, true]) {
+    for (const selfCollision of [false, true]) {
+      const scene = defaultScene();
+      Object.assign(scene.params, { collision, selfCollision });
+      assert.deepEqual(readState(encodeState(scene, view)).scene, scene);
+    }
+  }
+});
+
+test('legacy contact links preserve the former joint ground and mesh setting', () => {
+  for (const [link, enabled] of [
+    ['#ipc3=0014007b2263223a5b352c302c31312c66616c73655d7d', false],
+    ['#ipc3=000b007b2263223a5b352c305d7d', true],
+  ]) {
+    const { scene, warning } = readState(link);
+    assert.ok(!warning);
+    const p = scene.params;
+    assert.equal(p.collision, enabled);
+    assert.equal(p.selfCollision ?? p.collision, enabled);
+  }
+});

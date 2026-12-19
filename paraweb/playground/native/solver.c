@@ -28,12 +28,13 @@ static double position[MAX_DOF], velocity[MAX_DOF], mass[MAX_VERTICES], predicti
 static double gradient[MAX_DOF], hessian[MAX_DOF][MAX_DOF], direction[MAX_DOF];
 static int ndof, nfree, nelements, ncandidates;
 static double dt, young, poisson, gravity, ground, dhat, kappa, tolerance, armijo, shrink;
-static int collision, max_newton, max_trials, spectral_log;
+static int ground_collision, max_newton, max_trials, material_mode;
+enum { NEO_HOOKEAN, SPECTRAL_LOG, SQUARED_STRAIN_LOG };
 
 EXPORT("configure")
 int configure(int vertices, int nf, int ne, int nc, double h, double E, double nu, double grav,
               double ground_y, double dh, double stiffness, double tol, double decrease, double factor,
-              int contacts, int iterations, int trials, int trace_of_square) {
+              int ground_enabled, int iterations, int trials, int material) {
   if (vertices < 1 || vertices > MAX_VERTICES || nf < 0 || nf > 2 * vertices || ne < 1 ||
       ne > MAX_ELEMENTS || nc < 0 || nc > MAX_CANDIDATES)
     return 0;
@@ -51,8 +52,8 @@ int configure(int vertices, int nf, int ne, int nc, double h, double E, double n
   tolerance = tol;
   armijo = decrease;
   shrink = factor;
-  collision = contacts;
-  spectral_log = trace_of_square;
+  ground_collision = ground_enabled;
+  material_mode = material;
   max_newton = iterations;
   max_trials = trials;
   return 1;
@@ -112,6 +113,40 @@ static LogStretchShape log_stretch_shape(double u) {
   return (LogStretchShape){h * h, d1, (1 - (1 + 2 * u) * d1) / (2 * u * (1 + u))};
 }
 
+// Assemble derivatives of ||S||² + μ log(det F), S = FᵀF − I.
+static double squared_strain_energy(double a, double b, double c, double d, double J,
+                                    double logJ, double mu, double w, const Element *e, int derivatives) {
+  const double xx = a * a + c * c - 1, xy = a * b + c * d, yy = b * b + d * d - 1;
+  const double energy = w * (xx * xx + 2 * xy * xy + yy * yy + mu * logJ);
+  if (!derivatives) return energy;
+  double strain[6][3], log_det[6];
+  for (int r = 0; r < 6; r++) {
+    const int i = r / 2;
+    const double x = e->gx[i], y = e->gy[i];
+    const double fx = r % 2 ? c : a, fy = r % 2 ? d : b;
+    const double dxx = 2 * fx * x, dxy = fx * y + fy * x, dyy = 2 * fy * y;
+    strain[r][0] = dxx;
+    strain[r][1] = dxy;
+    strain[r][2] = dyy;
+    log_det[r] = (r % 2 ? a * y - b * x : d * x - c * y) / J;
+    gradient[e->dofs[r]] += w * (2 * (xx * dxx + 2 * xy * dxy + yy * dyy) + mu * log_det[r]);
+  }
+  for (int r = 0; r < 6; r++) {
+    const int i = r / 2;
+    const double *dr = strain[r];
+    for (int s = 0; s < 6; s++) {
+      const int j = s / 2;
+      const double *ds = strain[s];
+      const double curvature = (r % 2 == s % 2)
+        ? e->gx[i] * (xx * e->gx[j] + xy * e->gy[j]) + e->gy[i] * (xy * e->gx[j] + yy * e->gy[j]) : 0;
+      const double log_h = -log_det[2 * i + s % 2] * log_det[2 * j + r % 2];
+      hessian[e->dofs[r]][e->dofs[s]] += w *
+        (2 * (dr[0] * ds[0] + 2 * dr[1] * ds[1] + dr[2] * ds[2]) + 4 * curvature + mu * log_h);
+    }
+  }
+  return energy;
+}
+
 static double elastic_energy(const double *x, const Element *e, double mu, double lambda,
                              int derivatives) {
   double a = 0, b = 0, c = 0, d = 0;
@@ -127,8 +162,10 @@ static double elastic_energy(const double *x, const Element *e, double mu, doubl
   if (!(J > 0))
     return __builtin_inf();
   double logJ = host_log(J), w = e->area * dt * dt;
+  if (material_mode == SQUARED_STRAIN_LOG)
+    return squared_strain_energy(a, b, c, d, J, logJ, mu, w, e, derivatives);
   double shear = 0.5 * ((a - d) * (a - d) + (b + c) * (b + c));
-  const int spectral = spectral_log && lambda != 0;
+  const int spectral = material_mode == SPECTRAL_LOG && lambda != 0;
   const double volume_lambda = spectral ? lambda / 2 : lambda, u = shear / (2 * J);
   const LogStretchShape shape = spectral ? log_stretch_shape(u) : (LogStretchShape){0};
   double density = mu * (shear + (J - 1 - logJ)) + 0.5 * volume_lambda * logJ * logJ;
@@ -216,20 +253,20 @@ static double evaluate(const double *x, int derivatives) {
   double mu = young / (2 * (1 + poisson)), lambda = (2 * mu * poisson) / (1 - 2 * poisson);
   for (int i = 0; i < nelements; i++)
     energy += elastic_energy(x, &elements[i], mu, lambda, derivatives);
-  if (!collision)
-    return energy;
   double h2 = dhat * dhat, stiffness = kappa * dt * dt;
-  for (int i = 1; i < ndof; i += 2) {
-    double gap = x[i] - ground;
-    if (!(gap > 0))
-      return __builtin_inf();
-    if (gap >= dhat)
-      continue;
-    Barrier b = barrier(gap * gap, h2, stiffness);
-    energy += b.energy;
-    if (derivatives) {
-      gradient[i] += 2 * gap * b.d1;
-      hessian[i][i] += 4 * gap * gap * b.d2 + 2 * b.d1;
+  if (ground_collision) {
+    for (int i = 1; i < ndof; i += 2) {
+      double gap = x[i] - ground;
+      if (!(gap > 0))
+        return __builtin_inf();
+      if (gap >= dhat)
+        continue;
+      Barrier b = barrier(gap * gap, h2, stiffness);
+      energy += b.energy;
+      if (derivatives) {
+        gradient[i] += 2 * gap * b.d1;
+        hessian[i][i] += 4 * gap * gap * b.d2 + 2 * b.d1;
+      }
     }
   }
   for (int i = 0; i < ncandidates; i++)
@@ -275,11 +312,11 @@ static int path_obstruction(const double *x, const double *dx, double alpha) {
     if (C + t * (B + t * A) <= 1e-10)
       return INVERSION;
   }
-  if (!collision)
-    return ACCEPTED;
-  for (int i = 1; i < ndof; i += 2)
-    if (x[i] + alpha * dx[i] <= ground)
-      return GROUND;
+  if (ground_collision) {
+    for (int i = 1; i < ndof; i += 2)
+      if (x[i] + alpha * dx[i] <= ground)
+        return GROUND;
+  }
   for (int i = 0; i < ncandidates; i++)
     if (!trajectory_clear(x, dx, alpha, candidates[i]))
       return CONTACT;

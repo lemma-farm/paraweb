@@ -1,7 +1,10 @@
 import { encodeState } from './state.js';
+import squaredReference from '../tests/reference/polyfem-squared-strain.json';
 import spectralReference from '../tests/reference/polyfem-spectral.json';
 import references from '../tests/reference/polyfem-upstream.json';
 import traceAdapter from '../polyfem-wasm/trace.cpp?raw';
+import selfContactPatch from '../polyfem-wasm/self-contact.patch?raw';
+import squaredStrainPatch from '../polyfem-wasm/squared-strain.patch?raw';
 import spectralPatch from '../polyfem-wasm/spectral-log.patch?raw';
 import polyfemPatch from '../polyfem-wasm/polyfem.patch?raw';
 import polysolvePatch from '../polyfem-wasm/polysolve.patch?raw';
@@ -26,8 +29,13 @@ export function renderSource(panel) {
     <h2>C/C++ source</h2>
     <h3>PolyFEM reference solver</h3>
     <p>The PolyFEM backend cross-compiles the upstream C++ solver at <code>76205bfd</code> with Emscripten. By default PolyFEM assembles its P1 neo-Hookean material and advances it with implicit Euler. IPC Toolkit builds its collision set and evaluates contact. PolySolve computes the sparse Newton update and runs its line search. The playground supplies the scene as native input files in browser memory. <a href="${polyfem}/src/polyfem/assembler/NeoHookeanElasticity.cpp">Material</a> · <a href="${polyfem}/src/polyfem/time_integrator/ImplicitEuler.cpp">Time integrator</a> · <a href="${polyfem}/src/polyfem/solver/forms/BarrierContactForm.cpp">Contact</a> · <a href="${polysolve}/src/polysolve/nonlinear/line_search/LineSearch.cpp">Line search</a></p>
-    <p>With C = FᵀF, both materials use μ/2 · tr(C − I − log C). The default adds λ/8 · [tr(log C)]². The optional <strong>Trace of square</strong> material adds λ/8 · tr((log C)²). We added the 2D energy as SpectralLog2D in PolyFEM’s GenericElastic assembler. PolyFEM differentiates that energy for stress and the Newton Hessian. The compact solvers use analytic derivatives. For an area-preserving stretch the default λ term vanishes, while the spectral term penalizes unequal stretches. <a class="spectral-example">Replay an area-preserving stretch</a>. <a href="${repo}/polyfem-wasm/spectral-log.patch">Material implementation and registration</a></p>
+    <h3>Elastic energies in 2D</h3>
+    <p><strong>Neo-Hookean</strong> is the upstream default. Its energy density is W(F) = (μ/2)(tr(FᵀF) − 2) − μ log(det F) + (λ/2)[log(det F)]². The final term vanishes for an area-preserving deformation.</p>
+    <p><strong>Spectral</strong> replaces the final term with (λ/8) tr([log(FᵀF)]²). Here log(FᵀF) is the matrix logarithm. Unequal stretches contribute even when det F = 1. <a class="spectral-example">Replay an area-preserving stretch</a>.</p>
+    <p><strong>Squared strain + log determinant</strong> uses W(F) = ‖FᵀF − I‖<sub>F</sub>² + μ log(det F), for det F &gt; 0. The squared Frobenius norm sums the squares of all four entries of FᵀF − I. Its coefficient is one. The positive log term gives stress μI at F = I. Along F = diag(s, 1), the energy tends to −∞ as s approaches zero from above. <a class="squared-example">Replay a sheared triangle</a>.</p>
+    <p>Both added materials use PolyFEM’s GenericElastic assembler. PolyFEM differentiates the energy for stress and the Newton Hessian. The compact solvers use analytic derivatives. The playground computes μ = E / [2(1 + ν)] (shear modulus) and, for the first two energies, λ = Eν / [(1 + ν)(1 − 2ν)] (first Lamé parameter). <a href="${repo}/polyfem-wasm">Material implementations and build recipes</a></p>
     <p>We compile for one worker with Eigen’s SparseLU and disable Python, shape optimization and optional desktop linear solvers. Our adapter executes parallel loops serially. Fixed-width integers replace platform-dependent integer sizes. For a collision-limited step, PolySolve on desktop rounds the step bound downward. WebAssembly has fixed rounding, so the port uses a fused multiply-add to detect upward rounding and moves the result one representable value toward zero only when needed. The portable SVD path also avoids x86 instructions and floating-point exception flags. The trace hooks capture the upstream solver’s own vectors and decisions. <a href="${repo}/polyfem-wasm">Build and patches</a></p>
+    <p>Ground collision adds a stationary obstacle. Self-collision lets separated parts of the deformable mesh contact each other, including disconnected triangles. For ground-only runs we added a pair filter to PolyFEM’s IPC collision mesh. It excludes deformable–deformable pairs from both the contact barrier and continuous collision detection. Older links use their single collision setting for both switches.</p>
     <p>The editor writes one affine initial field per rest triangle, a table of prescribed displacements for fixed nodes, and a stationary obstacle edge for ground contact. We convert returned displacements to world positions in input-node order. When all nodes are fixed, the adapter returns that prescribed position at every step with zero velocities and zero Newton iterations.</p>
     <p><strong>PolyFEM (JavaScript)</strong> is a second link of the same upstream C++ objects, generated with Emscripten and Binaryen. <strong>Compare PolyFEM</strong> runs both versions on your scene and compares every recorded field, including failed steps. The first difference is displayed with its trace location. <a href="${repo}/polyfem-wasm/build-js.py">JavaScript link recipe</a> · <a href="${notices.href}">Third-party notices</a></p>
     <h3>Compact C and JavaScript solvers</h3>
@@ -42,6 +50,8 @@ export function renderSource(panel) {
   </article>`;
   panel.querySelector('.spectral-example').href = encodeState(spectralReference.cases[0].scene,
     { mode: 'replay', step: 1, iteration: 0, trial: 0, detail: true, settings: true });
+  panel.querySelector('.squared-example').href = encodeState(squaredReference.cases[0].scene,
+    { mode: 'replay', step: 1, iteration: 0, trial: 0, detail: true });
   const body = panel.querySelector('tbody');
   for (const reference of references.cases) {
     const row = body.insertRow(),
@@ -62,6 +72,8 @@ export function renderSource(panel) {
     'trace.cpp · browser trace adapter': traceAdapter,
     'PolyFEM · browser portability and tracing': polyfemPatch,
     'PolyFEM · spectral material': spectralPatch,
+    'PolyFEM · squared-strain material': squaredStrainPatch,
+    'PolyFEM · self-collision filter': selfContactPatch,
     'PolySolve · complete source patch': polysolvePatch,
     'solver.c · compact solver': compactC,
     'IPC Toolkit · original barrier templates': barrierCxx,

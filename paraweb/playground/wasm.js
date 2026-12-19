@@ -113,7 +113,7 @@ export async function simulateWasm(scene, onProgress, wasmBytes) {
       p.collision !== false,
       p.maxNewton,
       p.maxTrials,
-      p.logPenalty === 'trace-of-square',
+      { 'trace-of-square': 1, 'squared-strain-log': 2 }[p.logPenalty] ?? 0,
     )
   ) {
     throw new Error('Scene exceeds the WebAssembly solver capacity.');

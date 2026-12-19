@@ -91,3 +91,40 @@ for (const fixture of fixtures()) {
     }
   });
 }
+
+test('ground and self-contact toggle their own barriers and continuous collision checks', async () => {
+  const horizontal = fixtures().find(f => f.name === 'moving and fixed triangular bodies').scene;
+  const falling = structuredClone(horizontal);
+  falling.pinned = [];
+  falling.velocities = falling.rest.map(() => [0, -5]);
+  Object.assign(falling.params, { steps: 5, groundY: 0.8, dt: 0.04 });
+
+  const nearby = structuredClone(horizontal);
+  // One gap between the triangles and another gap above the floor, both inside dHat.
+  nearby.rest = nearby.rest.map(([x, y], i) => [i < 3 ? x + 0.76 : x, y]);
+  nearby.initial = structuredClone(nearby.rest);
+  Object.assign(nearby.params, { steps: 1, groundY: 0.96, dt: 0.005 });
+  const energies = [];
+  for (const collision of [false, true]) {
+    for (const selfCollision of [false, true]) {
+      for (const scene of [horizontal, falling, nearby]) {
+        Object.assign(scene.params, { collision, selfCollision });
+        const result = simulate(scene);
+        assert.equal(result.failure, null);
+        assert.deepEqual(await simulateWasm(scene, undefined, bytes), result);
+        const trials = result.steps.flatMap(step => step.iterations.flatMap(it => it.trials));
+        if (scene === horizontal)
+          assert.equal(trials.some(t => t.reason === 'Continuous contact bound'), selfCollision);
+        if (scene === falling) {
+          assert.equal(trials.some(t => t.reason === 'Ground contact'), collision);
+          const crosses = result.steps.some(step => step.positions.some(([, y]) => y <= falling.params.groundY));
+          assert.equal(crosses, !collision);
+        }
+        if (scene === nearby) energies.push(result.steps[0].iterations[0].energy);
+      }
+    }
+  }
+  const [free, self, ground, both] = energies;
+  assert.ok(self > free && ground > free);
+  assert.ok(Math.abs((self - free) + ground - both) < 1e-14);
+});

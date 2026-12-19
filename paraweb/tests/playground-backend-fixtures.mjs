@@ -57,6 +57,37 @@ function twoBodies() {
   return scene;
 }
 
+// Two tips of one connected U-shaped sheet lie inside the contact distance.
+// Only the two vertices at the top of the right arm are free.
+function foldedSheet() {
+  const rest = [1, 1.2, 1.6].flatMap(y => [0, 0.2, 0.26, 0.46].map(x => [x, y]));
+  const triangles = [[0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7],
+    [2, 7, 6], [4, 5, 9], [4, 9, 8], [6, 7, 11], [6, 11, 10]];
+  const scene = sceneFrom(rest, triangles, { dt: 0.025, steps: 2, gravity: 0,
+    dHat: 0.09, kappa: 20, maxNewton: 50 });
+  scene.pinned = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  return scene;
+}
+
+export function contactFixtures() {
+  const probes = [];
+  for (const selfCollision of [false, true]) {
+    const collision = !selfCollision;
+    const mode = collision ? 'ground only' : 'self-contact only';
+    const falling = impact({ steps: 2, collision, selfCollision });
+    const sliding = twoBodies();
+    Object.assign(sliding.params, { steps: 2, collision, selfCollision });
+    const folded = foldedSheet();
+    Object.assign(folded.params, { collision, selfCollision });
+    probes.push(
+      { name: 'falling triangle, ' + mode, scene: falling, feature: 'ground' },
+      { name: 'disconnected triangles, ' + mode, scene: sliding, feature: 'disconnected' },
+      { name: 'two arms of one sheet, ' + mode, scene: folded, feature: 'connected' },
+    );
+  }
+  return probes;
+}
+
 function largePatch() {
   const points = [],
     faces = [];
@@ -114,6 +145,8 @@ export function fixtures() {
   squeeze.velocities[2] = [0, -100];
   return [
     { name: 'default drop', scene: defaultScene() },
+    ...contactFixtures(),
+    { name: 'squared strain impact', scene: impact({ young: 2.6, logPenalty: 'squared-strain-log' }) },
     { name: 'spectral log impact', scene: impact({ logPenalty: 'trace-of-square' }) },
     {
       name: 'ground barrier',
