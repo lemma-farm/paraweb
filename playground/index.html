@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183f72" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="../assets/main-CL62Ayww.js"></script>
-    <link rel="stylesheet" crossorigin href="../assets/main-C8mvLEWc.css">
+    <script type="module" crossorigin src="../assets/main-BA27uad4.js"></script>
+    <link rel="stylesheet" crossorigin href="../assets/main-DVl1E05i.css">
   </head>
   <body>
     <main>
@@ -33,7 +33,7 @@
           <div class="edit-modes">
             <button data-mode="rest" aria-pressed="true">Resting</button>
             <button data-mode="initial" aria-pressed="false">Initial</button>
-            <span class="velocity-tab" id="velocity-tab">
+            <span class="mode-with-hint" id="velocity-tab" role="group" aria-label="Velocity">
               <button data-mode="velocity" aria-pressed="false">Velocity</button>
               <span id="velocity-tip" role="tooltip">Switch from Statics to Dynamics in Physics &amp; Solver to edit velocity.</span>
             </span>
@@ -41,11 +41,12 @@
             <button data-mode="settings" aria-controls="settings-panel" aria-pressed="false">Physics &amp; Solver</button>
             <a class="source-link" href="https://github.com/lemma-farm/paraweb/tree/main/paraweb/polyfem-wasm" target="_blank" rel="noopener noreferrer" aria-label="C/C++ source on GitHub (opens in a new tab)">C/C++ source ↗</a>
           </div>
-          <button data-mode="replay" aria-pressed="false" disabled>
-            Replay
-          </button>
+          <span class="mode-with-hint" id="replay-tab" role="group" aria-label="Replay">
+            <button data-mode="replay" aria-pressed="false" disabled>Replay</button>
+            <span id="replay-tip" role="tooltip">Run simulation before replaying</span>
+          </span>
         </nav>
-        <section id="canvas-panel" class="drawing" aria-label="Mesh editor">
+        <section id="canvas-panel" class="drawing" aria-label="Mesh and simulation">
           <div class="artboard">
             <canvas
               id="canvas"
@@ -57,87 +58,137 @@
               ><button id="zoom-in" aria-label="Zoom in" title="Zoom in 2× around the center">+</button>
             </div>
           </div>
-          <div class="caption">
-            <span id="hint"></span>
-            <span class="mesh-counts"><span id="pin-key" hidden><span class="pin-symbol" aria-hidden="true">×</span> <span id="pin-count"></span></span><span id="size"></span></span>
-          </div>
-          <div id="mesh-toolbar">
-            <div class="tool-row" id="tools">
-              <button data-tool="move" aria-pressed="true">Move</button>
-              <button data-tool="add" aria-pressed="false">Add vertex</button>
-              <button data-tool="face" aria-pressed="false">
-                Add triangle
-              </button>
-              <button data-tool="remove-element" aria-pressed="false">
-                Remove element
-              </button>
-              <button id="cancel-face" hidden>Cancel triangle</button>
+          <div class="inspector">
+            <div class="caption">
+              <span id="hint"></span>
+              <span class="mesh-counts"><span id="pin-key" hidden><span class="pin-symbol" aria-hidden="true">×</span> <span id="pin-count"></span></span><span id="size"></span></span>
             </div>
-            <div id="initial-tools" class="tool-row" hidden>
-              <button data-initial-tool="move" aria-pressed="true">Move</button>
-              <button data-initial-tool="pin" aria-pressed="false">
-                Pin / unpin
-              </button>
+            <div id="mesh-toolbar">
+              <div class="tool-row" id="tools">
+                <button data-tool="move" aria-pressed="true">Move</button>
+                <button data-tool="add" aria-pressed="false">Add vertex</button>
+                <button data-tool="face" aria-pressed="false">
+                  Add triangle
+                </button>
+                <button data-tool="remove-element" aria-pressed="false">
+                  Remove element
+                </button>
+                <button id="cancel-face" hidden>Cancel triangle</button>
+              </div>
+              <div id="initial-tools" class="tool-row" hidden>
+                <button data-initial-tool="move" aria-pressed="true">Move</button>
+                <button data-initial-tool="pin" aria-pressed="false">
+                  Pin / unpin
+                </button>
+              </div>
+              <div class="mesh-actions">
+                <button class="text-btn" id="remove">Remove vertex</button
+                ><button class="text-btn" id="clear">Clear mesh</button>
+              </div>
             </div>
-            <div class="mesh-actions">
-              <button class="text-btn" id="remove">Remove vertex</button
-              ><button class="text-btn" id="clear">Clear mesh</button>
-            </div>
-          </div>
-          <section id="mesh-panel" aria-label="Vertex inspector">
-            <label id="velocity-multiplier-label" class="stack" hidden>
-              <span
-                >Global velocity multiplier
-                <output id="velocity-multiplier-value">1×</output></span
-              >
-              <input
-                id="velocity-multiplier"
-                type="range"
-                min="-12"
-                max="12"
-                value="0"
-                step="1"
-                aria-describedby="velocity-multiplier-note"
-              />
-              <small id="velocity-multiplier-note"></small>
-            </label>
-            <div class="vertex-inspector">
-              <div>
-                <div class="vertex-row">
-                  <label for="vertex">Vertex</label>
-                  <select id="vertex"></select>
-                  <label class="pin-control" id="pin-label">Pinned <input id="pin" type="checkbox" /></label>
+            <section id="mesh-panel" aria-label="Vertex inspector">
+              <label id="velocity-multiplier-label" class="stack" hidden>
+                <span
+                  >Global velocity multiplier
+                  <output id="velocity-multiplier-value">1×</output></span
+                >
+                <input
+                  id="velocity-multiplier"
+                  type="range"
+                  min="-12"
+                  max="12"
+                  value="0"
+                  step="1"
+                  aria-describedby="velocity-multiplier-note"
+                />
+                <small id="velocity-multiplier-note"></small>
+              </label>
+              <div class="vertex-inspector">
+                <div>
+                  <div class="vertex-row">
+                    <label for="vertex">Vertex</label>
+                    <select id="vertex"></select>
+                    <label class="pin-control" id="pin-label">Pinned <input id="pin" type="checkbox" /></label>
+                  </div>
+                  <div id="vertex-speed-row" hidden><span id="vector-label">Speed</span> <output id="vertex-speed"></output></div>
                 </div>
-                <div id="vertex-speed-row" hidden><span id="vector-label">Speed</span> <output id="vertex-speed"></output></div>
+                <div class="pair">
+                  <label
+                    ><span id="x-label">X position</span
+                    ><input
+                      id="x"
+                      type="number"
+                      step="any"
+                      min="-100000"
+                      max="100000" /></label
+                  ><label
+                    ><span id="y-label">Y position</span
+                    ><input
+                      id="y"
+                      type="number"
+                      step="any"
+                      min="-100000"
+                      max="100000"
+                  /></label>
+                </div>
               </div>
-              <div class="pair">
-                <label
-                  ><span id="x-label">X position</span
-                  ><input
-                    id="x"
-                    type="number"
-                    step="any"
-                    min="-100000"
-                    max="100000" /></label
-                ><label
-                  ><span id="y-label">Y position</span
-                  ><input
-                    id="y"
-                    type="number"
-                    step="any"
-                    min="-100000"
-                    max="100000"
-                /></label>
+            </section>
+            <section
+              id="replay-panel"
+              class="timeline"
+              hidden
+              aria-label="Simulation replay"
+            >
+              <div class="timeline-title">
+                <h2 id="replay-heading">Simulation replay</h2>
+                <output id="time"></output>
               </div>
-            </div>
-          </section>
+              <div class="track">
+                <button id="play">Play steps</button
+                ><label for="step" id="step-label">Time step</label
+                ><input id="step" type="range" min="0" value="0" step="1" /><output
+                  id="step-value"
+                ></output>
+              </div>
+              <div class="trace">
+                <div>
+                  <h3>Newton and line search</h3>
+                  <span id="trace-hint"></span>
+                </div>
+                <div id="newton-controls" hidden>
+                  <div class="tool-row trace-modes" role="group" aria-label="Newton display">
+                    <button id="newton-only" aria-pressed="true">Show Newton steps</button>
+                    <button id="newton-lines" aria-pressed="false">Show Newton and Line Steps</button>
+                  </div>
+                  <div id="newton-window" class="range-control">
+                    <div class="cv-range-label"><span>Visible Newton updates</span><output class="cv-values"></output></div>
+                    <div class="cv-slider">
+                      <div class="cv-track"><div></div></div>
+                      <input class="cv-start" type="range" min="0" step="1" aria-label="First visible Newton update">
+                      <input class="cv-end" type="range" min="0" step="1" aria-label="Last visible Newton update">
+                    </div>
+                  </div>
+                  <label class="highlight-control" for="highlight">
+                    <span>Highlighted Newton step <output id="highlight-value"></output></span>
+                    <input id="highlight" type="range" min="0" step="1">
+                  </label>
+                  <div class="legend">
+                    <span class="line">Vertex path</span>
+                    <span id="trial-key" hidden>● Accepted trial　× Rejected trial</span>
+                  </div>
+                </div>
+                <div class="trace-controls" id="trace-controls">
+                  <button id="trace-play">Play Newton steps</button>
+                  <label id="iteration-label">Inspect Newton update<select id="iteration"></select></label>
+                  <label id="trial-label">Line-search trial<select id="trial"></select></label>
+                </div>
+                <div id="trace-summary"></div>
+                <div id="convergence"></div>
+                <div id="search-line" hidden></div>
+              </div>
+            </section>
+          </div>
         </section>
-        <div class="run-feedback">
-          <button id="cancel" type="button" hidden>Cancel run</button>
-          <div id="status" role="status"></div>
-          <output id="parity-status" aria-live="polite" hidden></output>
-          <output id="share-status" role="status"></output>
-        </div>
         <section id="settings-panel" aria-label="Physics and solver settings" hidden>
           <section aria-labelledby="physics-title">
             <h2 id="physics-title">Physics</h2>
@@ -194,60 +245,12 @@
             <button id="run" class="primary">Run simulation</button>
           </section>
         </section>
-        <section
-          id="replay-panel"
-          class="timeline"
-          hidden
-          aria-label="Simulation replay"
-        >
-          <div class="timeline-title">
-            <h2 id="replay-heading">Simulation replay</h2>
-            <output id="time"></output>
-          </div>
-          <div class="track">
-            <button id="play">Play steps</button
-            ><label for="step" id="step-label">Time step</label
-            ><input id="step" type="range" min="0" value="0" step="1" /><output
-              id="step-value"
-            ></output>
-          </div>
-          <div class="trace">
-            <div>
-              <h3>Newton and line search</h3>
-              <span id="trace-hint"></span>
-            </div>
-            <div id="newton-controls" hidden>
-              <div class="tool-row trace-modes" role="group" aria-label="Newton display">
-                <button id="newton-only" aria-pressed="true">Show Newton steps</button>
-                <button id="newton-lines" aria-pressed="false">Show Newton and Line Steps</button>
-              </div>
-              <div id="newton-window" class="range-control">
-                <div class="cv-range-label"><span>Visible Newton updates</span><output class="cv-values"></output></div>
-                <div class="cv-slider">
-                  <div class="cv-track"><div></div></div>
-                  <input class="cv-start" type="range" min="0" step="1" aria-label="First visible Newton update">
-                  <input class="cv-end" type="range" min="0" step="1" aria-label="Last visible Newton update">
-                </div>
-              </div>
-              <label class="highlight-control" for="highlight">
-                <span>Highlighted Newton step <output id="highlight-value"></output></span>
-                <input id="highlight" type="range" min="0" step="1">
-              </label>
-              <div class="legend">
-                <span class="line">Vertex path</span>
-                <span id="trial-key" hidden>● Accepted trial　× Rejected trial</span>
-              </div>
-            </div>
-            <div class="trace-controls" id="trace-controls">
-              <button id="trace-play">Play Newton steps</button>
-              <label id="iteration-label">Inspect Newton update<select id="iteration"></select></label>
-              <label id="trial-label">Line-search trial<select id="trial"></select></label>
-            </div>
-            <div id="trace-summary"></div>
-            <div id="convergence"></div>
-            <div id="search-line" hidden></div>
-          </div>
-        </section>
+        <div class="run-feedback">
+          <button id="cancel" type="button" hidden>Cancel run</button>
+          <div id="status" role="status"></div>
+          <output id="parity-status" aria-live="polite" hidden></output>
+          <output id="share-status" role="status"></output>
+        </div>
       </div>
     </main>
   </body>
