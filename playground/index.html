@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183c43" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="../assets/main-DXIluYXz.js"></script>
-    <link rel="stylesheet" crossorigin href="../assets/main-SbRn9Q8s.css">
+    <script type="module" crossorigin src="../assets/main-G-u511-5.js"></script>
+    <link rel="stylesheet" crossorigin href="../assets/main-EuLmzE01.css">
   </head>
   <body>
     <main>
       <header>
-        <a class="back" href="https://github.com/lemma-farm/paraweb">GitHub repository</a>
+        
         <div class="title-row">
           <h1>IPC playground</h1>
           <div class="header-actions">
@@ -19,7 +19,6 @@
             <button id="share" type="button">Copy scene link</button>
           </div>
         </div>
-        <output id="share-status" role="status"></output>
         <dialog id="share-warning" aria-labelledby="share-title" aria-describedby="share-reason">
           <h2 id="share-title">Share these inputs as a draft?</h2>
           <p id="share-reason"></p>
@@ -30,15 +29,13 @@
         </dialog>
       </header>
       <div class="workspace">
-        <section class="drawing" aria-label="Mesh editor">
-          <nav class="modes" aria-label="Editor mode">
+        <nav class="modes" aria-label="Editor mode">
+          <div class="edit-modes">
             <button data-mode="rest" aria-pressed="true">Resting</button>
             <button data-mode="initial" aria-pressed="false">Initial</button>
             <button data-mode="velocity" aria-pressed="false">Velocity</button>
             <button data-mode="force" aria-pressed="false">Force</button>
-            <button data-mode="replay" aria-pressed="false" disabled>
-              Replay
-            </button>
+            <button data-mode="settings" aria-controls="settings-panel" aria-pressed="false">Physics &amp; Solver</button>
             <button
               data-mode="source"
               aria-pressed="false"
@@ -46,13 +43,17 @@
             >
               C/C++ source
             </button>
-          </nav>
-          <h2 id="editor-heading">Create new initial data</h2>
-          <section
-            id="source-panel"
-            aria-label="C/C++ source and provenance"
-            hidden
-          ></section>
+          </div>
+          <button data-mode="replay" aria-pressed="false" disabled>
+            Replay
+          </button>
+        </nav>
+        <section
+          id="source-panel"
+          aria-label="C/C++ source and provenance"
+          hidden
+        ></section>
+        <section id="canvas-panel" class="drawing" aria-label="Mesh editor">
           <div class="artboard">
             <canvas
               id="canvas"
@@ -65,12 +66,10 @@
             </div>
           </div>
           <div class="caption">
-            <span id="hint"></span><span id="size"></span>
+            <span id="hint"></span>
+            <span class="mesh-counts"><span id="pin-key" hidden><span class="pin-symbol" aria-hidden="true">×</span> <span id="pin-count"></span></span><span id="size"></span></span>
           </div>
-        </section>
-        <aside class="inspector">
-          <section id="mesh-panel">
-            <h2>Mesh</h2>
+          <div id="mesh-toolbar">
             <div class="tool-row" id="tools">
               <button data-tool="move" aria-pressed="true">Move</button>
               <button data-tool="add" aria-pressed="false">Add vertex</button>
@@ -88,6 +87,12 @@
                 Pin / unpin
               </button>
             </div>
+            <div class="mesh-actions">
+              <button class="text-btn" id="remove">Remove vertex</button
+              ><button class="text-btn" id="clear">Clear mesh</button>
+            </div>
+          </div>
+          <section id="mesh-panel" aria-label="Vertex inspector">
             <label id="drag-scale-label" class="stack" hidden>
               <span
                 >Initial offset scale
@@ -122,36 +127,44 @@
               />
               <small id="velocity-multiplier-note"></small>
             </label>
-            <div class="vertex-row">
-              <label for="vertex">Vertex</label>
-              <select id="vertex"></select>
-              <label class="pin-control" id="pin-label">Pinned <input id="pin" type="checkbox" /></label>
-            </div>
-            <div id="vertex-speed-row" hidden><span id="vector-label">Speed</span> <output id="vertex-speed"></output></div>
-            <div class="pair">
-              <label
-                ><span id="x-label">X position</span
-                ><input
-                  id="x"
-                  type="number"
-                  step="any"
-                  min="-100000"
-                  max="100000" /></label
-              ><label
-                ><span id="y-label">Y position</span
-                ><input
-                  id="y"
-                  type="number"
-                  step="any"
-                  min="-100000"
-                  max="100000"
-              /></label>
-            </div>
-            <div class="mesh-actions">
-              <button class="text-btn" id="remove">Remove vertex</button
-              ><button class="text-btn" id="clear">Clear mesh</button>
+            <div class="vertex-inspector">
+              <div>
+                <div class="vertex-row">
+                  <label for="vertex">Vertex</label>
+                  <select id="vertex"></select>
+                  <label class="pin-control" id="pin-label">Pinned <input id="pin" type="checkbox" /></label>
+                </div>
+                <div id="vertex-speed-row" hidden><span id="vector-label">Speed</span> <output id="vertex-speed"></output></div>
+              </div>
+              <div class="pair">
+                <label
+                  ><span id="x-label">X position</span
+                  ><input
+                    id="x"
+                    type="number"
+                    step="any"
+                    min="-100000"
+                    max="100000" /></label
+                ><label
+                  ><span id="y-label">Y position</span
+                  ><input
+                    id="y"
+                    type="number"
+                    step="any"
+                    min="-100000"
+                    max="100000"
+                /></label>
+              </div>
             </div>
           </section>
+        </section>
+        <div class="run-feedback">
+          <button id="cancel" type="button" hidden>Cancel run</button>
+          <div id="status" role="status"></div>
+          <output id="parity-status" aria-live="polite" hidden></output>
+          <output id="share-status" role="status"></output>
+        </div>
+        <section id="settings-panel" aria-label="Physics and solver settings" hidden>
           <section aria-labelledby="physics-title">
             <h2 id="physics-title">Physics</h2>
             <fieldset class="simulation-mode">
@@ -188,30 +201,25 @@
               <div id="collision-parameters" class="parameters" hidden></div>
             </div>
           </section>
-          <section class="actions">
-            <details id="settings">
-              <summary>Solver</summary>
-              <label class="stack backend-label"
-                >Solver backend
-                <select id="backend">
-                  <option value="polyfem">PolyFEM (WebAssembly)</option>
-                  <option value="polyfem-js">PolyFEM (JavaScript)</option>
-                  <option value="polyfem-compare">
-                    Compare PolyFEM Wasm and JS
-                  </option>
-                  <option value="wasm">Compact C (WebAssembly)</option>
-                  <option value="js">Compact JavaScript</option>
-                  <option value="compare">Compare compact C and JS</option>
-                </select>
-              </label>
-              <div id="parameters" class="parameters"></div>
-            </details>
-            <button id="run" class="primary">Run simulation</button
-            ><button id="cancel" hidden>Cancel run</button>
-            <div id="status" role="status"></div>
-            <output id="parity-status" aria-live="polite" hidden></output>
+          <section aria-labelledby="solver-title">
+            <h2 id="solver-title">Solver</h2>
+            <label class="stack backend-label"
+              >Solver backend
+              <select id="backend">
+                <option value="polyfem">PolyFEM (WebAssembly)</option>
+                <option value="polyfem-js">PolyFEM (JavaScript)</option>
+                <option value="polyfem-compare">
+                  Compare PolyFEM Wasm and JS
+                </option>
+                <option value="wasm">Compact C (WebAssembly)</option>
+                <option value="js">Compact JavaScript</option>
+                <option value="compare">Compare compact C and JS</option>
+              </select>
+            </label>
+            <div id="parameters" class="parameters"></div>
+            <button id="run" class="primary">Run simulation</button>
           </section>
-        </aside>
+        </section>
         <section
           id="replay-panel"
           class="timeline"
