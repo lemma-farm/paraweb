@@ -75,9 +75,17 @@ function vectorScale(scene, mode) {
 }
 export function setDragVector(scene, mode, i, value) {
   const scale = vectorScale(scene, mode);
-  const codes = mode !== 'initial'
-    ? velocityCodes(value, scale)
-    : value.map((v, k) => toE4M3((v - scene.rest[i][k]) / scale));
+  let codes;
+  if (mode === 'initial') {
+    // Use compact offsets only when they reconstruct the exact mesh coordinates.
+    const delta = value.map((v, k) => (v - scene.rest[i][k]) / scale);
+    if (delta.every(v => Math.abs(v) <= 448)) codes = delta.map(toE4M3);
+    if (!codes || !codes.every((c, k) => scene.rest[i][k] + fromE4M3(c) * scale === value[k])) {
+      clearDragVector(scene, mode, i);
+      scene.initial[i] = [...value];
+      return;
+    }
+  } else codes = velocityCodes(value, scale);
   const decoded = decodeVector(scene, mode, i, codes, scale);
   scene.dragData ??= {};
   (scene.dragData[mode] ??= {})[i] = codes;
@@ -93,15 +101,6 @@ export function clearDragVector(scene, mode, i) {
 function checkScale(value) {
   if (!Number.isFinite(value) || value < 2 ** -12 || value > 2 ** 12) throw Error('Invalid drag multiplier.');
 }
-export function setDragScale(scene, value) {
-  checkScale(value);
-  const changes = [];
-  for (const [index, codes] of Object.entries(scene.dragData?.initial ?? {}))
-    changes.push(['initial', +index, decodeVector(scene, 'initial', +index, codes, value)]);
-  for (const [mode, i, point] of changes) vectors(scene, mode)[i] = point;
-  scene.dragScale = value;
-}
-
 export function setVelocityMultiplier(scene, value) {
   checkScale(value);
   const old = scene.velocityMultiplier ?? 1;

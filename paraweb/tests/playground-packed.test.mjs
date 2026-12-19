@@ -4,7 +4,6 @@ import { defaultScene, encodeState, readState } from '../playground/state.js';
 import {
   clearDragVector,
   fromE4M3,
-  setDragScale,
   setDragVector,
   setVelocityMultiplier,
   toE4M3,
@@ -25,7 +24,7 @@ test('hex scene preserves quantized drag vectors, typed coordinates, scale and r
   setDragVector(scene, 'initial', 0, [-0.1234, 0.5678]);
   setDragVector(scene, 'velocity', 1, [0.33333, -0.12345]);
   scene.initial[2] = [Math.PI, 0.9876543219876543];
-  setDragScale(scene, 0.5);
+  assert.deepEqual(scene.initial[0], [-0.1234, 0.5678]);
   setVelocityMultiplier(scene, 4);
   const link = encodeState(scene, view);
   assert.match(link, /^#ipc3=[a-f0-9]+$/);
@@ -33,8 +32,15 @@ test('hex scene preserves quantized drag vectors, typed coordinates, scale and r
   assert.deepEqual(scene.initial[2], [Math.PI, 0.9876543219876543]);
   clearDragVector(scene, 'velocity', 1);
   const v = scene.velocities[1];
-  setDragScale(scene, 2);
+  setDragVector(scene, 'initial', 0, [3210, -9876]);
+  assert.deepEqual(readState(encodeState(scene, view)).scene.initial[0], [3210, -9876]);
   assert.deepEqual(scene.velocities[1], v);
+});
+test('old scaled offsets open at the saved mesh positions and can be edited directly', () => {
+  const {scene} = readState('#ipc3=015367a8562a56b232d1514a56b28a36d53188d5512a07b20c749432f3324b321373947440a2b50c067a00');
+  assert.deepEqual(scene.initial[0], [1.3599999999999999, 1.8900000000000001]);
+  setDragVector(scene, 'initial', 0, [2.34567, 1.23456]);
+  assert.deepEqual(readState(encodeState(scene, view)).scene.initial[0], [2.34567, 1.23456]);
 });
 test('invalid range change is atomic and corrupt payloads report an error', () => {
   const scene = defaultScene();

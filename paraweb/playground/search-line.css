@@ -1,8 +1,8 @@
 #search-line figure { max-width: 700px; margin: 1rem 0 0; }
-#search-line figcaption { color: #233f44; font-size: .88rem; font-weight: 600; }
+#search-line figcaption { color: #183e6a; font-size: .88rem; font-weight: 600; }
 #search-line svg { width: 100%; height: auto; overflow: visible; }
-#search-line text { fill: #445b5d; font: 11px system-ui, sans-serif; }
-#search-line .axis { stroke: #adbfbc; stroke-width: 1; }
+#search-line text { fill: #435e78; font: 11px system-ui, sans-serif; }
+#search-line .axis { stroke: #a3b8cb; stroke-width: 1; }
 #search-line .armijo-line { stroke: #71548b; stroke-dasharray: 6 4; }
 #search-line .blocked-line { stroke: #d3c4b5; stroke-dasharray: 3 4; }
 #search-line .trial-point { cursor: pointer; }

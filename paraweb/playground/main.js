@@ -3,7 +3,6 @@ import './style.css';
 import { renderSearchLine } from './search-line.js';
 import { highlightBounds, newtonPaths, newtonPose } from './newton-path.js';
 import { renderConvergence, updateRange } from './convergence.js';
-import { renderSource } from './source.js';
 import { createBoard } from './board.js';
 import {
   appendVertex,
@@ -14,7 +13,6 @@ import {
 } from './edit-mesh.js';
 import { readState, writeState, paramLimits } from './state.js';
 import {
-  setDragScale,
   setVelocityMultiplier,
   setDragVector,
   clearDragVector,
@@ -22,8 +20,8 @@ import {
 import { startSimulation } from './run.js';
 
 const $ = (id) => document.getElementById(id);
-const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay', 'source'];
-const tools = ['move', 'add', 'face', 'remove-face'];
+const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay'];
+const tools = ['move', 'add', 'face', 'remove-element'];
 const labels = {
   dt: 'Time step (s)',
   steps: 'Time steps',
@@ -56,7 +54,7 @@ const hints = {
     'Drag the canvas to pan. Use Highlighted Newton step to move the mesh along its vertex paths.',
   add: 'Click empty space to add a vertex.',
   face: 'Click three corners. Nearby vertices snap into place.',
-  'remove-face': 'Click inside a triangle to remove it.',
+  'remove-element': 'Hover to preview removal. Click a triangle, or click a vertex to remove it and its attached triangles.',
 };
 const numeric = (n) =>
   Number.isFinite(n) ? Number(n.toPrecision(5)).toString() : '—';
@@ -71,7 +69,6 @@ let scene,
   picks = [];
 let result = null,
   savedReplay = false,
-  sourceRendered = false,
   job = null,
   step = 0,
   iter = 0,
@@ -245,16 +242,11 @@ function updateCoordinates() {
 function refresh() {
   const statics = Boolean(scene.params.statics);
   if (statics && mode === 'velocity') mode = 'force';
-  const source = mode === 'source';
   const settings = mode === 'settings';
-  $('canvas').classList.toggle('pannable', mode === 'replay' || settings);
-  $('source-panel').hidden = !source;
+  $('velocity-tab').tabIndex = statics ? 0 : -1;
+  if (statics) $('velocity-tab').setAttribute('aria-describedby', 'velocity-tip');
+  else $('velocity-tab').removeAttribute('aria-describedby');
   $('settings-panel').hidden = !settings;
-  $('canvas-panel').hidden = source;
-  if (source && !sourceRendered) {
-    renderSource($('source-panel'));
-    sourceRendered = true;
-  }
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
     b.disabled = (b.dataset.mode === 'velocity' && statics) ||
@@ -281,17 +273,12 @@ function refresh() {
   $('remove').hidden = $('clear').hidden = mode !== 'rest';
   $('remove').disabled = selected < 0;
   $('pin-label').hidden = mode === 'replay';
-  $('drag-scale-label').hidden = mode !== 'initial';
   $('velocity-multiplier-label').hidden = mode !== 'velocity';
-  for (const [id, scale] of [
-    ['drag-scale', scene.dragScale ?? 1],
-    ['velocity-multiplier', scene.velocityMultiplier ?? 1],
-  ]) {
-    $(id).value = Math.log2(scale);
-    $(id + '-value').textContent = scale + '×';
-    $(id).setAttribute('aria-valuetext', scale + '×');
-  }
-  const maximumSpeed = maxDrawnSpeed * (scene.velocityMultiplier ?? 1);
+  const scale = scene.velocityMultiplier ?? 1;
+  $('velocity-multiplier').value = Math.log2(scale);
+  $('velocity-multiplier-value').textContent = scale + '×';
+  $('velocity-multiplier').setAttribute('aria-valuetext', scale + '×');
+  const maximumSpeed = maxDrawnSpeed * scale;
   $('velocity-multiplier-note').textContent =
     'A vector of length 1 (vertex to canvas edge) corresponds to ' + maximumSpeed +
     ' units/s. Shorter arrows use a logarithmic scale.';
@@ -536,11 +523,11 @@ function pick(i, p, action = 'pick') {
           selected = ids.at(-1);
           picks = [];
         } else picks.push(corner);
-      } else if (tool === 'remove-face') {
-        const face = triangleAt(scene, p);
-        if (face < 0) throw Error('Click inside a triangle.');
+      } else if (tool === 'remove-element') {
+        const face = i < 0 ? triangleAt(scene, p) : -1;
+        if (face < 0 && i < 0) return;
         invalidate();
-        selectAfterRemoval(removeTriangle(scene, face));
+        selectAfterRemoval(i >= 0 ? deleteVertices(scene, [i]) : removeTriangle(scene, face));
       }
     } catch (error) {
       status(error.message);
@@ -599,7 +586,7 @@ function changeMode(value) {
     });
     return;
   }
-  const switchingCanvasModes = !['source', 'settings'].includes(mode) && !['source', 'settings'].includes(value);
+  const switchingCanvasModes = mode !== 'settings' && value !== 'settings';
   mode = value;
   if (switchingCanvasModes) picks = [];
   refresh();
@@ -723,21 +710,16 @@ $('backend').onchange = () => {
   refresh();
   persist();
 };
-for (const [id, setScale] of [
-  ['drag-scale', setDragScale],
-  ['velocity-multiplier', setVelocityMultiplier],
-]) {
-  $(id).oninput = () => {
-    try {
-      setScale(scene, 2 ** $(id).valueAsNumber);
-      invalidate();
-    } catch (error) {
-      status(error.message);
-    }
-    refresh();
-    persist();
-  };
-}
+$('velocity-multiplier').oninput = () => {
+  try {
+    setVelocityMultiplier(scene, 2 ** $('velocity-multiplier').valueAsNumber);
+    invalidate();
+  } catch (error) {
+    status(error.message);
+  }
+  refresh();
+  persist();
+};
 // Older links used one switch for both ground and self-contact.
 for (const name of ['collision', 'selfCollision']) {
   $('param-' + name).onchange = () => {
@@ -853,7 +835,7 @@ async function run(restoreView = null) {
   savedReplay = false;
   step = iter = trial = 0;
   detail = false;
-  if (mode === 'replay' || mode === 'source') mode = 'initial';
+  if (mode === 'replay') mode = 'initial';
   let active;
   try {
     active = startSimulation(scene, (completed) => {
@@ -866,7 +848,7 @@ async function run(restoreView = null) {
     const output = await active.promise;
     if (job !== active) return;
     result = output;
-    if (mode !== 'source') mode = 'replay';
+    mode = 'replay';
     step = clamp(
       restoreView?.step ??
         (result.failure
@@ -973,7 +955,7 @@ function restore() {
   selected = scene.rest.length
     ? clamp(v.selected ?? 0, 0, scene.rest.length - 1)
     : -1;
-  tool = tools.includes(v.tool) ? v.tool : 'move';
+  tool = v.tool === 'remove-face' ? 'remove-element' : tools.includes(v.tool) ? v.tool : 'move';
   initialPin = v.initialPin === true;
   step = v.step;
   iter = v.iteration;
@@ -985,7 +967,7 @@ function restore() {
   range = Array.isArray(v.range) ? v.range : null;
   picks =
     Array.isArray(v.picks) &&
-    ['rest', 'source', 'settings'].includes(mode) &&
+    ['rest', 'settings'].includes(mode) &&
     tool === 'face'
       ? v.picks
           .filter((c) =>

@@ -1,6 +1,6 @@
 .convergence {
   margin-top: 1.25rem;
-  border-top: 1px solid var(--rule, #d6dfdb);
+  border-top: 1px solid var(--rule, #bbcedf);
   padding-top: 1rem;
 }
 .convergence h3 {
@@ -16,7 +16,7 @@
 }
 .range-control .cv-values {
   font-variant-numeric: tabular-nums;
-  color: #29554e;
+  color: #284d71;
 }
 .range-control .cv-slider {
   position: relative;
@@ -26,13 +26,13 @@
   position: absolute;
   inset: 14px 8px auto;
   height: 4px;
-  background: #d9e3de;
-  border-radius: 2px;
+  background: #d5e1ed;
+  border-radius: 0;
 }
 .range-control .cv-track div {
   position: absolute;
   height: 100%;
-  background: #3a7e70;
+  background: #3972ae;
 }
 .range-control input[type='range'] {
   position: absolute;
@@ -62,7 +62,7 @@
   pointer-events: auto;
   cursor: ew-resize;
   border: 2px solid #fff;
-  background: #2f7166;
+  background: #2059a1;
 }
 .range-control input[type='range']::-moz-range-thumb {
   box-sizing: border-box;
@@ -71,34 +71,34 @@
   pointer-events: auto;
   cursor: ew-resize;
   border: 2px solid #fff;
-  background: #2f7166;
+  background: #2059a1;
 }
 .range-control .cv-start::-webkit-slider-thumb {
   margin-top: -13px;
-  border-radius: 6px 6px 3px 3px;
+  border-radius: 0;
 }
 .range-control .cv-end::-webkit-slider-thumb {
   margin-top: -2px;
-  border-radius: 3px 3px 6px 6px;
+  border-radius: 0;
 }
 .range-control .cv-start::-moz-range-thumb {
   transform: translateY(-5px);
-  border-radius: 6px 6px 3px 3px;
+  border-radius: 0;
 }
 .range-control .cv-end::-moz-range-thumb {
   transform: translateY(5px);
-  border-radius: 3px 3px 6px 6px;
+  border-radius: 0;
 }
 .range-control input[type='range']:focus-visible {
-  outline: 1px solid #417885;
+  outline: 1px solid #407fb2;
   outline-offset: 1px;
-  border-radius: 3px;
+  border-radius: 0;
 }
 .convergence figure {
   margin: 0.45rem 0 0;
 }
 .convergence figcaption {
-  color: #233f44;
+  color: #183e6a;
   font-size: 0.85rem;
   font-weight: 600;
 }
@@ -108,13 +108,13 @@
   display: block;
 }
 .convergence svg text {
-  fill: #455b5d;
+  fill: #435e78;
   font:
     10px system-ui,
     sans-serif;
 }
 .convergence .cv-grid {
-  stroke: #dce5e0;
+  stroke: #d6e2ed;
 }
 .convergence .cv-current {
   stroke: #657f98;
@@ -122,7 +122,7 @@
 }
 .convergence .cv-path {
   fill: none;
-  stroke: #75a398;
+  stroke: #5989bc;
   stroke-width: 1.4;
 }
 .convergence .cv-ring,
@@ -133,7 +133,7 @@
 }
 .convergence .cv-dot {
   fill: #fff;
-  stroke: #647d79;
+  stroke: #5c7894;
   stroke-width: 1.6;
 }
 .convergence .cv-accepted .cv-dot {
@@ -153,7 +153,7 @@
   flex-wrap: wrap;
   column-gap: 0.85rem;
   row-gap: 0.15rem;
-  color: #42565a;
+  color: #435e78;
 }
 .convergence .cv-key .cv-accepted {
   color: #166556;
@@ -163,6 +163,6 @@
 }
 .convergence .cv-note {
   margin: 0.5rem 0 0;
-  color: #526561;
+  color: #4e6981;
   font-size: 0.77rem;
 }

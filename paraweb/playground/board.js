@@ -1,6 +1,7 @@
+import { triangleAt } from './edit-mesh.js';
 import { velocityTip, velocityAtTip } from './velocity-arrows.js';
 
-const emptyColor = '#f7f9f4';
+const emptyColor = '#183f72';
 const maxCameraCoordinate = Number.MAX_SAFE_INTEGER;
 const minCameraSpan = Number.EPSILON;
 const maxCameraSpan = 2 * maxCameraCoordinate;
@@ -35,6 +36,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   let center = [0, 0.8];
   let span = 3.2;
   let dragging = null;
+  let hover = null;
   let pixels = 1;
 
   function toScreen([x, y]) {
@@ -131,7 +133,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     draw();
   }
   function draw() {
-    const { scene, mode, selected, picks, points, paths } = current();
+    const { scene, mode, tool, selected, picks, points, paths } = current();
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
@@ -157,10 +159,10 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       ymin = center[1] - h / (2 * pixels),
       ymax = center[1] + h / (2 * pixels);
     ctx.font = '11px ui-monospace, monospace';
-    ctx.fillStyle = '#748783';
+    ctx.fillStyle = '#b5cfe9';
     for (let n = Math.ceil(xmin / grid); n <= Math.floor(xmax / grid); n++) {
       const x = n * grid;
-      stroke([x, ymin], [x, ymax], n === 0 ? '#b8c8bf' : '#dae3da');
+      stroke([x, ymin], [x, ymax], n === 0 ? '#6589b1' : '#355b86');
       ctx.fillText(
         String(+x.toPrecision(4)),
         toScreen([x, ymin])[0] + 3,
@@ -169,42 +171,51 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     }
     for (let n = Math.ceil(ymin / grid); n <= Math.floor(ymax / grid); n++) {
       const y = n * grid;
-      stroke([xmin, y], [xmax, y], n === 0 ? '#b8c8bf' : '#dae3da');
+      stroke([xmin, y], [xmax, y], n === 0 ? '#6589b1' : '#355b86');
       ctx.fillText(String(+y.toPrecision(4)), 5, toScreen([xmin, y])[1] - 3);
     }
     if (scene.params.collision) {
       const gy = toScreen([0, scene.params.groundY])[1];
-      ctx.fillStyle = 'rgba(125,133,98,.1)';
+      ctx.fillStyle = 'rgba(145,188,224,.13)';
       ctx.fillRect(0, gy, w, h - gy);
       stroke(
         [xmin, scene.params.groundY],
         [xmax, scene.params.groundY],
-        '#707b58',
+        '#9ebcd9',
         2,
         [5, 4],
       );
     }
     if (['initial', 'velocity', 'force'].includes(mode))
-      mesh(scene.rest, scene.triangles, '#899f97', 'transparent', [5, 4]);
-    mesh(points, scene.triangles, '#23756a', '#5aa89a38');
+      mesh(scene.rest, scene.triangles, '#a4bad2', 'transparent', [5, 4]);
+    mesh(points, scene.triangles, '#a6deff', '#77bbef38');
+    let removalVertex = -1;
+    if (hover && mode === 'rest' && tool === 'remove-element') {
+      const position = toWorld(hover);
+      removalVertex = hitHandle(position, scene, mode, points).vertex;
+      const face = triangleAt(scene, position);
+      const faces = removalVertex >= 0 ? scene.triangles.filter(t => t.includes(removalVertex))
+        : face >= 0 ? [scene.triangles[face]] : [];
+      mesh(points, faces, '#ff957e', '#ff675d4d');
+    } else hover = null;
     for (const { start, end, extension } of paths) {
       start.forEach((p, i) => {
-        if (extension) stroke(end[i], extension[i], '#ad9bb1', 1.4);
-        stroke(p, end[i], '#754582', 2);
+        if (extension) stroke(end[i], extension[i], '#af9dc5', 1.4);
+        stroke(p, end[i], '#e3b6ff', 2);
       });
     }
     if (mode === 'rest' && picks.length) {
       const corners = picks.map((c) => (Array.isArray(c) ? c : scene.rest[c]));
       if (corners.length === 2)
-        stroke(corners[0], corners[1], '#b05a32', 2, [4, 3]);
+        stroke(corners[0], corners[1], '#ffc27b', 2, [4, 3]);
       for (const corner of corners) {
         const [x, y] = toScreen(corner);
         ctx.beginPath();
         ctx.arc(x, y, 7, 0, Math.PI * 2);
-        ctx.strokeStyle = '#ac4f2e';
+        ctx.strokeStyle = '#ffad69';
         ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.fillStyle = '#ffe2bd';
+        ctx.fillStyle = '#ffe6bc';
         ctx.fill();
       }
     }
@@ -214,22 +225,22 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       ctx.beginPath();
       ctx.arc(x, y, chosen || picks.includes(i) ? 7 : 4.7, 0, 2 * Math.PI);
       ctx.fillStyle = picks.includes(i)
-        ? '#d17636'
+        ? '#ffb85b'
         : chosen
-          ? '#153d43'
+          ? '#ffda83'
           : '#fff';
       ctx.fill();
-      ctx.strokeStyle = '#1f665d';
+      ctx.strokeStyle = '#537fa6';
       ctx.lineWidth = 2;
       ctx.stroke();
       if (mode !== 'replay') {
         ctx.font = '12px ui-monospace, monospace';
-        ctx.fillStyle = '#2e5049';
+        ctx.fillStyle = '#f2f8ff';
         ctx.fillText(i + 1, x + 8, y - 7);
       }
       if (mode === 'force' || (mode === 'velocity' && !scene.pinned.includes(i))) {
         const end = endpoint(scene, i, mode);
-        const color = mode === 'force' ? '#774a8d' : '#b55b29';
+        const color = mode === 'force' ? '#e7b6ff' : '#ffd27b';
         arrow(p, end, color);
         const [ex, ey] = toScreen(end);
         ctx.beginPath();
@@ -247,21 +258,21 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
           ctx.beginPath();
           if (mark.accepted) {
             ctx.arc(x, y, 2.8, 0, 2 * Math.PI);
-            ctx.fillStyle = '#187164';
+            ctx.fillStyle = '#86f2cb';
             ctx.fill();
           } else {
             ctx.moveTo(x - 3, y - 3);
             ctx.lineTo(x + 3, y + 3);
             ctx.moveTo(x - 3, y + 3);
             ctx.lineTo(x + 3, y - 3);
-            ctx.strokeStyle = '#a64b26';
+            ctx.strokeStyle = '#ffae83';
             ctx.lineWidth = 1.6;
             ctx.stroke();
           }
           if (mark.selected) {
             ctx.beginPath();
             ctx.arc(x, y, 6, 0, 2 * Math.PI);
-            ctx.strokeStyle = '#243e51';
+            ctx.strokeStyle = '#f8edc9';
             ctx.lineWidth = 1.3;
             ctx.stroke();
           }
@@ -273,7 +284,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       const [x, y] = toScreen(points[i]);
       const focused = i === selected && mode !== 'replay' && mode !== 'settings';
       if (focused) {
-        ctx.strokeStyle = '#173b40';
+        ctx.strokeStyle = '#ffda83';
         ctx.lineWidth = 2;
         ctx.strokeRect(x - 9, y - 9, 18, 18);
       }
@@ -289,17 +300,17 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       ctx.lineTo(x - 3, y + 3);
       ctx.stroke();
     }
-  }
-  canvas.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || dragging) return;
-    const { scene, mode, points, tool, initialPin, picks } = current();
-    if (mode === 'replay' || mode === 'settings') {
-      dragging = { id: event.pointerId, panAnchor: pointer(event) };
-      canvas.setPointerCapture(event.pointerId);
-      return;
+    if (removalVertex >= 0) {
+      const [x, y] = toScreen(points[removalVertex]);
+      ctx.beginPath();
+      ctx.arc(x, y, 11, 0, 2 * Math.PI);
+      ctx.strokeStyle = '#ff957e';
+      ctx.lineWidth = 3;
+      ctx.stroke();
     }
-    let point = pointer(event),
-      vertex = -1,
+  }
+  function hitHandle(point, scene, mode, points) {
+    let vertex = -1,
       kind = 'vertex',
       distance = 17 / pixels;
     function hit(candidate, index, handle) {
@@ -315,6 +326,25 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       if (mode === 'force' || (mode === 'velocity' && !scene.pinned.includes(i)))
         hit(endpoint(scene, i, mode), i, 'tip');
     });
+    return { vertex, kind };
+  }
+  canvas.addEventListener('pointerleave', () => {
+    if (hover) {
+      hover = null;
+      draw();
+    }
+  });
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || dragging) return;
+    const { scene, mode, points, tool, initialPin, picks } = current();
+    if (mode === 'replay' || mode === 'settings') {
+      dragging = { id: event.pointerId, panAnchor: pointer(event) };
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
+    const anchor = pointer(event);
+    let point = anchor;
+    const { vertex, kind } = hitHandle(point, scene, mode, points);
     if (mode === 'rest' && tool === 'face' && vertex < 0) {
       const pending = picks
         .filter(Array.isArray)
@@ -336,6 +366,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       id: event.pointerId,
       vertex,
       point,
+      backgroundAnchor: vertex < 0 ? anchor : null,
       x: event.clientX,
       y: event.clientY,
       moved: false,
@@ -352,7 +383,15 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     draw();
   }
   canvas.addEventListener('pointermove', (event) => {
-    if (dragging?.id !== event.pointerId) return;
+    if (!dragging) {
+      const { mode, tool } = current();
+      if (mode === 'rest' && tool === 'remove-element' && event.pointerType !== 'touch') {
+        hover = toScreen(pointer(event));
+        draw();
+      }
+      return;
+    }
+    if (dragging.id !== event.pointerId) return;
     if (dragging.panAnchor) {
       pan(event);
       return;
@@ -363,6 +402,12 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       )
         return;
       dragging.moved = true;
+      if (dragging.backgroundAnchor) {
+        dragging.panAnchor = dragging.backgroundAnchor;
+        hover = null;
+        pan(event);
+        return;
+      }
       if (dragging.canDrag) onPick(dragging.vertex, dragging.point, 'select');
     }
     if (!dragging.canDrag) return;
@@ -377,12 +422,13 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
         : p;
     onDrag(
       dragging.vertex,
-      mode === 'rest' ? value.map((v) => +v.toFixed(5)) : value,
+      mode === 'rest' || mode === 'initial' ? value.map((v) => +v.toFixed(5)) : value,
     );
   });
   function finish(event) {
     if (dragging?.id !== event.pointerId) return;
     const gesture = dragging;
+    hover = null;
     if (gesture.panAnchor && event.type === 'pointerup') pan(event);
     dragging = null;
     if (gesture.panAnchor) {

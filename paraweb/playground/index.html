@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#183c43" />
+    <meta name="theme-color" content="#183f72" />
     <title>IPC playground · ParaWeb</title>
   </head>
   <body>
@@ -31,31 +31,23 @@
           <div class="edit-modes">
             <button data-mode="rest" aria-pressed="true">Resting</button>
             <button data-mode="initial" aria-pressed="false">Initial</button>
-            <button data-mode="velocity" aria-pressed="false">Velocity</button>
+            <span class="velocity-tab" id="velocity-tab">
+              <button data-mode="velocity" aria-pressed="false">Velocity</button>
+              <span id="velocity-tip" role="tooltip">Switch from Statics to Dynamics in Physics &amp; Solver to edit velocity.</span>
+            </span>
             <button data-mode="force" aria-pressed="false">Force</button>
             <button data-mode="settings" aria-controls="settings-panel" aria-pressed="false">Physics &amp; Solver</button>
-            <button
-              data-mode="source"
-              aria-pressed="false"
-              aria-controls="source-panel"
-            >
-              C/C++ source
-            </button>
+            <a class="source-link" href="https://github.com/lemma-farm/paraweb/tree/main/paraweb/polyfem-wasm" target="_blank" rel="noopener noreferrer" aria-label="C/C++ source on GitHub (opens in a new tab)">C/C++ source ↗</a>
           </div>
           <button data-mode="replay" aria-pressed="false" disabled>
             Replay
           </button>
         </nav>
-        <section
-          id="source-panel"
-          aria-label="C/C++ source and provenance"
-          hidden
-        ></section>
         <section id="canvas-panel" class="drawing" aria-label="Mesh editor">
           <div class="artboard">
             <canvas
               id="canvas"
-              aria-label="Interactive mesh. Use the vertex inspector to edit exact coordinates."
+              aria-label="Interactive mesh. Drag empty space to pan. Use the vertex inspector to edit exact coordinates."
             ></canvas>
             <div class="viewport-controls">
               <button id="zoom-out" aria-label="Zoom out" title="Zoom out 2× around the center">−</button
@@ -74,8 +66,8 @@
               <button data-tool="face" aria-pressed="false">
                 Add triangle
               </button>
-              <button data-tool="remove-face" aria-pressed="false">
-                Remove triangle
+              <button data-tool="remove-element" aria-pressed="false">
+                Remove element
               </button>
               <button id="cancel-face" hidden>Cancel triangle</button>
             </div>
@@ -91,24 +83,6 @@
             </div>
           </div>
           <section id="mesh-panel" aria-label="Vertex inspector">
-            <label id="drag-scale-label" class="stack" hidden>
-              <span
-                >Initial offset scale
-                <output id="drag-scale-value">1×</output></span
-              >
-              <input
-                id="drag-scale"
-                type="range"
-                min="-12"
-                max="12"
-                value="0"
-                step="1"
-                aria-describedby="drag-scale-note"
-              />
-              <small id="drag-scale-note"
-                >Scales dragged offsets from the resting positions.</small
-              >
-            </label>
             <label id="velocity-multiplier-label" class="stack" hidden>
               <span
                 >Global velocity multiplier
