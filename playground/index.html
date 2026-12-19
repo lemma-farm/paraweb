@@ -5,24 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183f72" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="../assets/main-BA27uad4.js"></script>
-    <link rel="stylesheet" crossorigin href="../assets/main-DVl1E05i.css">
+    <script type="module" crossorigin src="../assets/main-B7dqSkWK.js"></script>
+    <link rel="stylesheet" crossorigin href="../assets/main-xvf-decf.css">
   </head>
   <body>
     <main>
       <header>
 
-        <div class="title-row">
-          <h1>IPC playground</h1>
-          <div class="header-actions">
-            <button id="run-header" class="primary" type="button">Run simulation</button>
-            <button id="share" type="button">Copy scene link</button>
-          </div>
-        </div>
+        <h1>IPC playground</h1>
         <dialog id="share-warning" aria-labelledby="share-title" aria-describedby="share-reason">
           <h2 id="share-title">Share these inputs as a draft?</h2>
           <p id="share-reason"></p>
-          <form method="dialog" class="header-actions">
+          <form method="dialog" class="dialog-actions">
             <button autofocus>Go back</button>
             <button id="copy-draft" type="button">Copy draft link</button>
           </form>
@@ -41,10 +35,10 @@
             <button data-mode="settings" aria-controls="settings-panel" aria-pressed="false">Physics &amp; Solver</button>
             <a class="source-link" href="https://github.com/lemma-farm/paraweb/tree/main/paraweb/polyfem-wasm" target="_blank" rel="noopener noreferrer" aria-label="C/C++ source on GitHub (opens in a new tab)">C/C++ source ↗</a>
           </div>
-          <span class="mode-with-hint" id="replay-tab" role="group" aria-label="Replay">
-            <button data-mode="replay" aria-pressed="false" disabled>Replay</button>
-            <span id="replay-tip" role="tooltip">Run simulation before replaying</span>
-          </span>
+          <div class="menu-actions">
+            <button id="run" class="primary" type="button" aria-controls="replay-panel">Run simulation</button>
+            <button id="share" type="button">Copy scene link</button>
+          </div>
         </nav>
         <section id="canvas-panel" class="drawing" aria-label="Mesh and simulation">
           <div class="artboard">
@@ -74,12 +68,6 @@
                   Remove element
                 </button>
                 <button id="cancel-face" hidden>Cancel triangle</button>
-              </div>
-              <div id="initial-tools" class="tool-row" hidden>
-                <button data-initial-tool="move" aria-pressed="true">Move</button>
-                <button data-initial-tool="pin" aria-pressed="false">
-                  Pin / unpin
-                </button>
               </div>
               <div class="mesh-actions">
                 <button class="text-btn" id="remove">Remove vertex</button
@@ -242,7 +230,6 @@
               </select>
             </label>
             <div id="parameters" class="parameters"></div>
-            <button id="run" class="primary">Run simulation</button>
           </section>
         </section>
         <div class="run-feedback">
