@@ -133,6 +133,7 @@ const viewKeys = [
   'lineSteps',
   'newtonRange',
   'highlight',
+  'trackCoM',
 ];
 const paramKeys = [
   'dt',

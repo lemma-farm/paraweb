@@ -191,6 +191,7 @@ html {
 .modes [data-mode='velocity']:disabled {
   background: #dae3ed;
 }
+.viewport-controls button[aria-pressed='true'],
 .modes button[aria-pressed='true'],
 .tool-row button[aria-pressed='true'] {
   color: white;

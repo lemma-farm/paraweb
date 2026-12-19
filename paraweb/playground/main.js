@@ -3,6 +3,7 @@ import './style.css';
 import { renderSearchLine } from './search-line.js';
 import { highlightBounds, newtonPaths, newtonPose } from './newton-path.js';
 import { renderConvergence, updateRange } from './convergence.js';
+import { centerOfMass, centerOfMassWeights } from './center-of-mass.js';
 import { createBoard } from './board.js';
 import {
   appendVertex,
@@ -89,6 +90,7 @@ let result = null,
   highlight = null,
   timer = null,
   playback = '';
+let trackCoM = false, massWeights = null;
 const status = (message) => {
   $('status').textContent = message;
 };
@@ -105,6 +107,7 @@ const persist = () =>
     lineSteps,
     newtonRange,
     highlight,
+    trackCoM: trackCoM || undefined,
     savedReplay: canReplay(),
     selected,
     tool,
@@ -198,6 +201,7 @@ function boardState() {
     picks,
     selected,
     points,
+    focus: trackCoM && mode === 'replay' && result ? centerOfMass(scene, points, massWeights) : null,
     paths,
     result,
   };
@@ -317,6 +321,8 @@ function refresh() {
   $('replay-heading').textContent = statics ? 'Static equilibrium' : 'Simulation replay';
   $('step-label').textContent = statics ? 'Configuration' : 'Time step';
   $('play').hidden = statics;
+  $('track-com').hidden = mode !== 'replay' || !result;
+  $('track-com').setAttribute('aria-pressed', String(trackCoM));
   for (const name of Object.keys(labels))
     $('param-' + name).value = scene.params[name];
   $('density-value').value = String(scene.params.density);
@@ -325,7 +331,8 @@ function refresh() {
   $('param-selfCollision').checked = selfCollision;
   $('collision-parameters').hidden = !scene.params.collision && !selfCollision;
   const { young, poisson, logPenalty = 'square-of-trace' } = scene.params;
-  const mu = young / (2 * (1 + poisson));
+  const youngPerMu = 2 * (1 + poisson);
+  const mu = young / youngPerMu;
   const materialSelect = $('log-penalty');
   const savedOption = materialSelect.querySelector('option:disabled');
   if (savedOption?.value !== logPenalty) {
@@ -340,8 +347,14 @@ function refresh() {
   $('log-formula').innerHTML = materialFormulas[logPenalty];
   $('material-note').textContent = materialNotes[logPenalty] ?? '';
   $('material-note').hidden = !materialNotes[logPenalty];
+  const usesLambda = logPenalty === 'square-of-trace' || logPenalty === 'trace-of-square';
+  $('material-parameters').hidden = $('material-coefficients').hidden = !usesLambda;
+  $('shear-parameter').hidden = usesLambda;
+  const shearInput = $('param-mu');
+  shearInput.min = paramLimits.young[0] / youngPerMu;
+  shearInput.max = paramLimits.young[1] / youngPerMu;
+  shearInput.value = mu;
   $('mu-value').value = numeric(mu);
-  $('lambda-row').hidden = logPenalty !== 'square-of-trace' && logPenalty !== 'trace-of-square';
   $('lambda-value').value = numeric(2 * mu * poisson / (1 - 2 * poisson));
   $('backend').value = scene.backend;
   const parity = result?.parity;
@@ -697,6 +710,21 @@ for (const [name, label] of Object.entries(labels)) {
     persist();
   };
 }
+$('param-mu').onchange = ({currentTarget: input}) => {
+  const youngPerMu = 2 * (1 + scene.params.poisson);
+  if (!input.reportValidity()) {
+    input.value = scene.params.young / youngPerMu;
+    return;
+  }
+  // Existing scene links and all solver backends store the equivalent E and ν.
+  const [min, max] = paramLimits.young;
+  const young = Math.max(min, Math.min(max, input.valueAsNumber * youngPerMu));
+  if (young === scene.params.young) return;
+  invalidate();
+  scene.params.young = young;
+  refresh();
+  persist();
+};
 for (const id of ['statics', 'dynamics']) {
   $(id).onchange = () => {
     invalidate();
@@ -740,6 +768,11 @@ for (const name of ['collision', 'selfCollision']) {
     persist();
   };
 }
+$('track-com').onclick = () => {
+  trackCoM = !trackCoM;
+  refresh();
+  persist();
+};
 $('fit').onclick = () => {
   board.fit();
   persist();
@@ -858,6 +891,7 @@ async function run(restoreView = null) {
     const output = await active.promise;
     if (job !== active) return;
     result = output;
+    massWeights = centerOfMassWeights(scene);
     mode = 'replay';
     step = clamp(
       restoreView?.step ??
@@ -907,7 +941,7 @@ async function run(restoreView = null) {
               ? ' step completed.'
               : ' steps completed.'),
     );
-    if (restoreView?.camera) board.restoreCamera(restoreView.camera);
+    if (!board.restoreCamera(restoreView?.camera)) board.draw();
     persist();
   } catch (error) {
     if (active && job !== active) return;
@@ -964,6 +998,7 @@ function restore() {
     ? 'This scene has no saved run. Select ' + solveLabel() + ' to see its results.'
     : '';
   savedReplay = v.savedReplay === true;
+  trackCoM = v.trackCoM === true;
   mode = modes.includes(v.mode) && v.mode !== 'replay' ? v.mode : 'rest';
   selected = scene.rest.length
     ? clamp(v.selected ?? 0, 0, scene.rest.length - 1)

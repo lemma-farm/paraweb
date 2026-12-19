@@ -43,6 +43,18 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   let hover = null;
   let pixels = 1;
   let fitWhenVisible = false;
+  let lastFocus = null;
+
+  function follow(focus) {
+    if (focus && validCamera([...focus, span])) {
+      if (!lastFocus) center = [...focus];
+      else if (focus[0] !== lastFocus[0] || focus[1] !== lastFocus[1]) {
+        const next = focus.map((v, i) => v + (center[i] - lastFocus[i]));
+        if (validCamera([...next, span])) center = next;
+      }
+      lastFocus = focus;
+    } else lastFocus = null;
+  }
 
   function toScreen([x, y]) {
     return [
@@ -121,7 +133,14 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     // A settings-only link has no board dimensions until the first canvas tab opens.
     fitWhenVisible = !frame.clientWidth || !canvas.clientHeight;
     if (fitWhenVisible) return;
-    const { scene, result, mode, paths, points } = current();
+    const { scene, result, mode, paths, points, focus } = current();
+    const aspect = frame.clientWidth / canvas.clientHeight;
+    if (focus && validCamera([...focus, span])) {
+      // Fit the current pose in the moving frame, including an off-center mass distribution.
+      const width = Math.max(1.7, ...points.map(([x, y]) =>
+        2.64 * Math.max(Math.abs(x - focus[0]), aspect * Math.abs(y - focus[1]))));
+      if (validCamera([...focus, width])) return restoreCamera([...focus, width]);
+    }
     const reference = [scene.rest, scene.initial];
     // Include the floor height without pulling a translated scene toward x=0.
     if (scene.params.collision && scene.rest.length)
@@ -133,7 +152,6 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       // Rejected trials are overlays. Their proposed displacements can dwarf the mesh.
       for (const path of paths) trajectory.push(path.start, path.end);
     }
-    const aspect = frame.clientWidth / canvas.clientHeight;
     const [x, y, width] = fittedCamera(trajectory, aspect) ??
       fittedCamera([points], aspect) ?? fittedCamera(reference, aspect) ?? [0, 0.5, 3.2];
     center = [x, y];
@@ -141,11 +159,12 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     draw();
   }
   function draw() {
-    const { scene, mode, tool, selected, picks, points, paths } = current();
+    const { scene, mode, tool, selected, picks, points, paths, focus } = current();
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
     if (fitWhenVisible) return fit();
+    follow(focus);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (
       canvas.width !== Math.round(w * dpr) ||
@@ -455,6 +474,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     const [x, y, width] = camera;
     center = [x, y];
     span = width;
+    lastFocus = current().focus ?? null;
     draw();
     return true;
   }
