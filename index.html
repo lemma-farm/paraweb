@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183f72" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="./assets/main-DFoiDCjS.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/main-BiRuTHuG.css">
+    <script type="module" crossorigin src="./assets/main-wKsSdYVL.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/main-BcvUs4KA.css">
   </head>
   <body>
     <main>
@@ -180,12 +180,6 @@
         <section id="settings-panel" aria-label="Physics and solver settings" hidden>
           <section aria-labelledby="physics-title">
             <h2 id="physics-title">Physics</h2>
-            <fieldset class="simulation-mode">
-              <legend>Simulation mode</legend>
-              <label><input id="dynamics" type="radio" name="simulation-mode" value="dynamics" checked />Dynamics</label>
-              <label><input id="statics" type="radio" name="simulation-mode" value="statics" />Statics</label>
-            </fieldset>
-            <small id="static-note" hidden>Minimize potential energy from the initial positions in one solve. Pins hold their initial positions.</small>
             <label class="stack">Elastic energy
               <select id="log-penalty" aria-describedby="log-formula material-note">
                 <option value="square-of-trace">Neo-Hookean · PolyFEM default</option>
@@ -206,7 +200,7 @@
             <div class="collision-settings" role="group" aria-label="Contact">
               <label class="check">
                 <input id="param-collision" type="checkbox" aria-controls="collision-parameters" />
-                Ground collision
+                Ground collision (y = 0)
               </label>
               <label class="check">
                 <input id="param-selfCollision" type="checkbox" aria-controls="collision-parameters" />
@@ -217,6 +211,13 @@
           </section>
           <section aria-labelledby="solver-title">
             <h2 id="solver-title">Solver</h2>
+            <div class="simulation-mode" role="radiogroup" aria-labelledby="simulation-mode-label">
+              <span id="simulation-mode-label">Simulation mode</span>
+              <label><input id="dynamics" type="radio" name="simulation-mode" value="dynamics" checked />Dynamics</label>
+              <label><input id="statics" type="radio" name="simulation-mode" value="statics" />Statics</label>
+            </div>
+            <div class="parameters" id="time-parameters"></div>
+            <small id="static-note" hidden>Minimize potential energy from the initial positions in one solve. Pins hold their initial positions.</small>
             <label class="stack backend-label"
               >Solver backend
               <select id="backend">
