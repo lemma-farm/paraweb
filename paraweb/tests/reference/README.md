@@ -35,3 +35,9 @@ node --test paraweb/tests/reference/upstream.test.mjs
 ## Squared strain and log determinant
 
 `polyfem-squared-strain.json` records five native steps of a sheared, compressed unit triangle with two pinned vertices. Build the pinned desktop CLI with `paraweb/polyfem-wasm/squared-strain.patch`, then run `./.polyfem-env/bin/python paraweb/tests/reference/generate_upstream.py --squared-strain --binary /path/to/PolyFEM_bin` from the repository root. The analytic tests also check energy and Newton direction at identity, where the positive log-determinant term gives nonzero stress.
+
+## Nodal forces and static equilibrium
+
+`polyfem-loads.json` includes a free triangle under gravity and uniform nodal forces in dynamics, and a supported triangle under tip loading in statics. The static reference contains the supplied first iterate and the native equilibrium from `solution.txt`. Its frame indices denote solve states. Both cases include the accepted native line-search lengths.
+
+Apply `paraweb/polyfem-wasm/static-trace.patch` to the pinned desktop source to initialize static Newton from the supplied displacement. Regenerate with `./.polyfem-env/bin/python paraweb/tests/reference/generate_upstream.py --loads --binary /path/to/PolyFEM_bin`. The analytic expectations for both cases and their replay checks are in `paraweb/tests/nodal-loads.test.mjs`.

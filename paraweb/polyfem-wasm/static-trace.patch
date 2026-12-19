@@ -1,0 +1,40 @@
+diff --git a/src/polyfem/varforms/NonlinearElasticVarForm.cpp b/src/polyfem/varforms/NonlinearElasticVarForm.cpp
+index 98ceba6..7281fa0 100644
+--- a/src/polyfem/varforms/NonlinearElasticVarForm.cpp
++++ b/src/polyfem/varforms/NonlinearElasticVarForm.cpp
+@@ -755,6 +755,8 @@ namespace polyfem::varform
+ 
+ 			if (initial_condition_override && initial_condition_override->solution.size() != 0)
+ 				initial_solution(sol, initial_condition_override);
++			else if (!args["initial_conditions"]["solution"].empty())
++				rhs_assembler_->initial_solution(sol);
+ 			else if (sol.size() <= 0)
+ 				initial_solution(sol, initial_condition_override);
+ 
+@@ -770,8 +772,24 @@ namespace polyfem::varform
+ 		}
+ 		else
+ 		{
+-			init_solve(sol, 1.0, initial_condition_override);
+-			solve_tensor_nonlinear(0, sol, true);
++#ifdef __EMSCRIPTEN__
++			playground_ordering(space_.space_in_node_to_node.data(), space_.space_in_node_to_node.size());
++			playground_begin(0);
++			try
++			{
++#endif
++				init_solve(sol, 1.0, initial_condition_override);
++				solve_tensor_nonlinear(0, sol, true);
++#ifdef __EMSCRIPTEN__
++			}
++			catch (const std::exception &error)
++			{
++				playground_status(NAN, false, error.what());
++				playground_step(0, sol.data(), sol.size());
++				throw;
++			}
++			playground_step(0, sol.data(), sol.size());
++#endif
+ 			if (post_step)
+ 				post_step(0, sol);
+ 		}

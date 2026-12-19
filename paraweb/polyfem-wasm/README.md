@@ -24,3 +24,7 @@ The default `NeoHookean` uses upstream PolyFEM. With deformation gradient F and 
 Apply `spectral-log.patch` and `squared-strain.patch` to the same pinned upstream revision to build these materials into the desktop CLI.
 
 `self-contact.patch` adds an optional `contact.self_contact` input, enabled by default. When false, the IPC collision mesh accepts pairs with one obstacle vertex and one deformable vertex. This filters contact candidates for both barrier assembly and continuous collision detection. The editor includes the stationary ground obstacle only when ground contact is selected. An unpatched desktop solver can run mesh-only scenes by omitting the ground obstacle. Ground-only scenes require this patch.
+
+Statics uses PolyFEM’s nonlinear static elasticity formulation. The input omits the time block and the velocity field. `static-trace.patch` initializes Newton from the supplied displacement field and reports the static solve through the same replay callbacks as a transient step. The static result represents one minimization at time zero.
+
+Both formulations read constant world-space nodal forces using PolyFEM’s standard `boundary_conditions.nodal_neumann_boundary` text file. Each row gives the input vertex index and force components. PolyFEM assembles their work as −Σ fᵢ · (xᵢ − Xᵢ), where Xᵢ is the rest position. The editor omits loads on pinned vertices. Gravity uses the density-weighted body load.

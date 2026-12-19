@@ -1,7 +1,7 @@
 import { deflateSync, inflateSync } from 'fflate';
 import { maxDrawnSpeed, maxVelocityComponent } from './velocity-arrows.js';
 
-const modes = ['initial', 'velocity'];
+const modes = ['initial', 'velocity', 'force'];
 const maxBytes = 32768;
 const maxCoordinate = 1e5;
 
@@ -53,7 +53,7 @@ function decodeVelocity([speedCode, heading], scale) {
   return [(dx / length) * speed || 0, (dy / length) * speed || 0];
 }
 function decodeVector(scene, mode, i, codes, scale) {
-  const polar = mode === 'velocity' && codes.length === 3 && codes[2] === 'polar';
+  const polar = mode !== 'initial' && codes.length === 3 && codes[2] === 'polar';
   if (!modes.includes(mode) || !Number.isInteger(i) || i < 0 || i >= scene.rest.length || (codes.length !== 2 && !polar))
     throw Error('Invalid packed node vector.');
   const value = polar ? decodeVelocity(codes, scale) : codes.map((code, k) => {
@@ -66,11 +66,16 @@ function decodeVector(scene, mode, i, codes, scale) {
   return value;
 }
 function vectors(scene, mode) {
+  if (mode === 'force') return scene.forces ??= scene.rest.map(() => [0, 0]);
   return mode === 'initial' ? scene.initial : scene.velocities;
 }
+function vectorScale(scene, mode) {
+  if (mode === 'force') return 1;
+  return (mode === 'velocity' ? scene.velocityMultiplier : scene.dragScale) ?? 1;
+}
 export function setDragVector(scene, mode, i, value) {
-  const scale = (mode === 'velocity' ? scene.velocityMultiplier : scene.dragScale) ?? 1;
-  const codes = mode === 'velocity'
+  const scale = vectorScale(scene, mode);
+  const codes = mode !== 'initial'
     ? velocityCodes(value, scale)
     : value.map((v, k) => toE4M3((v - scene.rest[i][k]) / scale));
   const decoded = decodeVector(scene, mode, i, codes, scale);
@@ -148,6 +153,7 @@ const paramKeys = [
   'maxTrials',
   'logPenalty',
   'selfCollision',
+  'statics',
 ];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const baseVelocities = (scene, defaults) =>
@@ -196,6 +202,7 @@ export function packState(scene, view, defaults, baseView) {
   if (scene.backend !== defaults.backend) h.b = scene.backend;
   if (!same(scene.rest, defaults.rest)) h.r = scene.rest;
   if (!same(scene.triangles, defaults.triangles)) h.t = scene.triangles;
+  if (scene.forces) h.f = changedPoints(scene.forces, scene.rest.map(() => [0, 0]), scene.dragData?.force);
   if (scene.pinned.length) h.p = scene.pinned;
   if (scene.dragScale !== undefined) h.s = scene.dragScale;
   if (scene.velocityMultiplier !== undefined) h.m = scene.velocityMultiplier;
@@ -215,12 +222,14 @@ export function packState(scene, view, defaults, baseView) {
         mode,
         +index,
         codes,
-        (mode === 'velocity' ? scene.velocityMultiplier : scene.dragScale) ?? 1,
+        vectorScale(scene, mode),
       );
       if (!same(value, vectors(scene, mode)[index]))
         throw Error('Drag values differ from their stored coordinates.');
       const format = codes[2] === 'polar' ? 64 : 0;
-      tail.push((kind << 7) | format | Number(index), codes[0], codes[1]);
+      // The low five bits hold the node (at most 24); bit 5 tags force records in v4.
+      const tag = mode === 'force' ? 32 : kind << 7;
+      tail.push(tag | format | Number(index), codes[0], codes[1]);
     }
   if (header.length + tail.length + 2 > maxBytes)
     throw Error('This scene exceeds the share-link size limit.');
@@ -229,12 +238,12 @@ export function packState(scene, view, defaults, baseView) {
   const useCompressed = compressed.length < raw.length;
   const bytes = useCompressed ? compressed : raw;
   return (
-    '#ipc3=' +
+    (scene.forces || scene.params.statics !== undefined || view.mode === 'force' ? '#ipc4=' : '#ipc3=') +
     (useCompressed ? '01' : '00') +
     Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
   );
 }
-export function unpackState(hex, defaults, baseView) {
+export function unpackState(hex, defaults, baseView, hasForces = false) {
   if (hex.length > 2 * (maxBytes + 1) || !/^(?:[\da-f]{2})+$/i.test(hex))
     throw Error('Invalid hexadecimal scene link.');
   const bytes = Uint8Array.from(hex.match(/../g), (s) => parseInt(s, 16));
@@ -254,6 +263,8 @@ export function unpackState(hex, defaults, baseView) {
     params: restoreFields(h.c ?? [], defaults.params, paramKeys),
   };
   if (!Array.isArray(scene.rest) || scene.rest.length > 24) throw Error('Invalid rest mesh.');
+  if (hasForces && h.f !== undefined)
+    scene.forces = restorePoints(h.f, scene.rest.map(() => [0, 0]));
   scene.initial = restorePoints(h.i ?? [], scene.rest);
   scene.velocities = restorePoints(h.v ?? [], baseVelocities(scene, defaults));
   if (h.s !== undefined) {
@@ -265,8 +276,10 @@ export function unpackState(hex, defaults, baseView) {
     scene.velocityMultiplier = h.m;
   }
   for (let j = end; j < raw.length; j += 3) {
-    const mode = modes[raw[j] >> 7],
-      i = raw[j] & 63,
+    const force = hasForces && (raw[j] & 32);
+    if (force && (!scene.forces || (raw[j] & 192) !== 64)) throw Error('Invalid force vector tag.');
+    const mode = force ? 'force' : modes[raw[j] >> 7],
+      i = raw[j] & (hasForces ? 31 : 63),
       codes = [raw[j + 1], raw[j + 2]];
     if (raw[j] & 64) codes.push('polar');
     const p = decodeVector(
@@ -274,7 +287,7 @@ export function unpackState(hex, defaults, baseView) {
       mode,
       i,
       codes,
-      (mode === 'velocity' ? scene.velocityMultiplier : scene.dragScale) ?? 1,
+      vectorScale(scene, mode),
     );
     scene.dragData ??= {};
     const group = (scene.dragData[mode] ??= {});

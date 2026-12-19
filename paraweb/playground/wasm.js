@@ -114,6 +114,7 @@ export async function simulateWasm(scene, onProgress, wasmBytes) {
       p.maxNewton,
       p.maxTrials,
       { 'trace-of-square': 1, 'squared-strain-log': 2 }[p.logPenalty] ?? 0,
+      p.statics === true,
     )
   ) {
     throw new Error('Scene exceeds the WebAssembly solver capacity.');
@@ -122,6 +123,8 @@ export async function simulateWasm(scene, onProgress, wasmBytes) {
   new Float64Array(buffer, native.positions(), x.length).set(x);
   new Float64Array(buffer, native.velocities(), v.length).set(v);
   new Float64Array(buffer, native.masses(), n).set(model.mass);
+  new Float64Array(buffer, native.forces(), x.length).set(model.loads);
+  new Float64Array(buffer, native.rest_positions(), x.length).set(model.rest);
   new Int32Array(buffer, native.free_indices(), model.free.length).set(model.free);
   new Int32Array(buffer, native.contact_indices(), 3 * model.candidates.length).set(model.candidates.flat());
   model.elements.forEach(({ ids, area, det, gx, gy }, i) =>

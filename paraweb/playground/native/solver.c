@@ -25,16 +25,17 @@ typedef struct {
 static Element elements[MAX_ELEMENTS];
 static int candidates[MAX_CANDIDATES][3], free_dofs[MAX_DOF];
 static double position[MAX_DOF], velocity[MAX_DOF], mass[MAX_VERTICES], prediction[MAX_DOF];
+static double rest[MAX_DOF], loads[MAX_DOF];
 static double gradient[MAX_DOF], hessian[MAX_DOF][MAX_DOF], direction[MAX_DOF];
 static int ndof, nfree, nelements, ncandidates;
 static double dt, young, poisson, gravity, ground, dhat, kappa, tolerance, armijo, shrink;
-static int ground_collision, max_newton, max_trials, material_mode;
+static int ground_collision, max_newton, max_trials, material_mode, statics;
 enum { NEO_HOOKEAN, SPECTRAL_LOG, SQUARED_STRAIN_LOG };
 
 EXPORT("configure")
 int configure(int vertices, int nf, int ne, int nc, double h, double E, double nu, double grav,
               double ground_y, double dh, double stiffness, double tol, double decrease, double factor,
-              int ground_enabled, int iterations, int trials, int material) {
+              int ground_enabled, int iterations, int trials, int material, int static_solve) {
   if (vertices < 1 || vertices > MAX_VERTICES || nf < 0 || nf > 2 * vertices || ne < 1 ||
       ne > MAX_ELEMENTS || nc < 0 || nc > MAX_CANDIDATES)
     return 0;
@@ -54,6 +55,7 @@ int configure(int vertices, int nf, int ne, int nc, double h, double E, double n
   shrink = factor;
   ground_collision = ground_enabled;
   material_mode = material;
+  statics = static_solve;
   max_newton = iterations;
   max_trials = trials;
   return 1;
@@ -62,6 +64,8 @@ int configure(int vertices, int nf, int ne, int nc, double h, double E, double n
 // Input buffers are fixed-size module memory. Each instance holds one scene.
 EXPORT("positions") double *positions(void) { return position; }
 EXPORT("velocities") double *velocities(void) { return velocity; }
+EXPORT("rest_positions") double *rest_positions(void) { return rest; }
+EXPORT("forces") double *forces(void) { return loads; }
 EXPORT("masses") double *masses(void) { return mass; }
 EXPORT("free_indices") int *free_indices(void) { return free_dofs; }
 EXPORT("contact_indices") int *contact_indices(void) { return &candidates[0][0]; }
@@ -161,7 +165,7 @@ static double elastic_energy(const double *x, const Element *e, double mu, doubl
   double J = a * d - b * c;
   if (!(J > 0))
     return __builtin_inf();
-  double logJ = host_log(J), w = e->area * dt * dt;
+  double logJ = host_log(J), w = statics ? e->area : e->area * dt * dt;
   if (material_mode == SQUARED_STRAIN_LOG)
     return squared_strain_energy(a, b, c, d, J, logJ, mu, w, e, derivatives);
   double shear = 0.5 * ((a - d) * (a - d) + (b + c) * (b + c));
@@ -241,11 +245,13 @@ static double contact_energy(const double *x, const int *ids, double h2, double 
 
 static double evaluate(const double *x, int derivatives) {
   double energy = 0;
+  const double load_scale = statics ? 1 : dt * dt;
   for (int i = 0; i < ndof; i++) {
-    double m = mass[i / 2], delta = x[i] - prediction[i];
+    double m = statics ? 0 : mass[i / 2], delta = x[i] - prediction[i];
     energy += 0.5 * m * delta * delta;
+    if (loads[i]) energy -= load_scale * loads[i] * (x[i] - rest[i]);
     if (derivatives) {
-      gradient[i] = m * delta;
+      gradient[i] = m * delta - load_scale * loads[i];
       for (int j = 0; j < ndof; j++)
         hessian[i][j] = (j == i) ? m : 0;
     }
@@ -253,7 +259,7 @@ static double evaluate(const double *x, int derivatives) {
   double mu = young / (2 * (1 + poisson)), lambda = (2 * mu * poisson) / (1 - 2 * poisson);
   for (int i = 0; i < nelements; i++)
     energy += elastic_energy(x, &elements[i], mu, lambda, derivatives);
-  double h2 = dhat * dhat, stiffness = kappa * dt * dt;
+  double h2 = dhat * dhat, stiffness = statics ? kappa : kappa * dt * dt;
   if (ground_collision) {
     for (int i = 1; i < ndof; i += 2) {
       double gap = x[i] - ground;
@@ -383,9 +389,11 @@ extern double polysolve_backtrack(const double *x, const double *dir, int n, dou
 static int solve_step(double *x, double *residual) {
   for (int i = 0; i < ndof; i++)
     prediction[i] = x[i];
-  for (int k = 0; k < nfree; k++) {
-    int i = free_dofs[k];
-    prediction[i] += dt * velocity[i] - (i % 2 ? dt * dt * gravity : 0);
+  if (!statics) {
+    for (int k = 0; k < nfree; k++) {
+      int i = free_dofs[k];
+      prediction[i] += dt * velocity[i] - (i % 2 ? dt * dt * gravity : 0);
+    }
   }
   for (int it = 0; it <= max_newton; it++) {
     double energy = evaluate(x, 1);
@@ -420,14 +428,15 @@ static int solve_step(double *x, double *residual) {
 
 EXPORT("solve") void solve(int steps) {
   double previous[MAX_DOF];
-  for (int s = 0; s < steps; s++) {
+  const int count = statics ? 1 : steps;
+  for (int s = 0; s < count; s++) {
     for (int i = 0; i < ndof; i++)
       previous[i] = position[i];
     double residual;
     int status = solve_step(position, &residual);
     if (!status)
       for (int i = 0; i < ndof; i++)
-        velocity[i] = (position[i] - previous[i]) / dt;
+        velocity[i] = statics ? 0 : (position[i] - previous[i]) / dt;
     trace_step(position, velocity, status, residual, s + 1);
     if (status)
       return;

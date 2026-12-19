@@ -3,6 +3,7 @@ export function appendVertex(scene, point) {
   scene.rest.push([...point]);
   scene.initial.push([...point]);
   scene.velocities.push([0, 0]);
+  scene.forces?.push([0, 0]);
   return index;
 }
 
@@ -53,7 +54,8 @@ export function deleteVertices(scene, indices) {
   });
   for (const key of ['rest', 'initial', 'velocities'])
     scene[key] = scene[key].filter((_, i) => !removed.has(i));
-  for (const key of ['initial', 'velocity']) {
+  if (scene.forces) scene.forces = scene.forces.filter((_, i) => !removed.has(i));
+  for (const key of ['initial', 'velocity', 'force']) {
     const group = scene.dragData?.[key];
     if (!group) continue;
     const keep = Object.entries(group).filter(([i]) => oldToNew.has(Number(i)));

@@ -20,6 +20,9 @@ function geometry(scene) {
       throw new Error('Every vertex needs finite rest and initial coordinates and a velocity.');
     }
   }
+  if (scene.forces !== undefined && (!Array.isArray(scene.forces) || scene.forces.length !== n ||
+      !scene.forces.every(v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite))))
+    throw new Error('Each vertex needs a finite two-component force.');
   if (!triangles.length || n < 3) throw new Error('Add at least one triangle.');
   for (const key of [
     'dt',
@@ -104,7 +107,12 @@ function geometry(scene) {
         if (p !== a && p !== b) candidates.push([p, a, b]);
       }
   }
-  return { params, mass, elements, candidates, free, n };
+  const loads = new Float64Array(2 * n);
+  for (const i of free) {
+    loads[i] = scene.forces?.[i >> 1]?.[i % 2] ?? 0;
+    if (params.statics && i % 2) loads[i] -= mass[i >> 1] * params.gravity;
+  }
+  return { params, mass, elements, candidates, free, n, loads, rest: Float64Array.from(rest.flat()) };
 }
 
 function checkLayout(x, model, name) {
@@ -203,19 +211,22 @@ function squaredStrainEnergy(a, b, c, d, J, logJ, mu, w, gx, gy, dofs, g, H) {
   return energy;
 }
 
-// Backward Euler minimizes inertia + dt² (elastic energy + contact).
+// In statics the physical potential is unscaled. Backward Euler scales it by dt² and adds inertia.
 // g and H are the gradient and Hessian of this same scalar incremental potential.
 function evaluate(x, predicted, model, derivatives) {
-  const { params: p, mass, elements, candidates, n } = model;
+  const { params: p, mass, elements, candidates, n, loads, rest } = model;
+  const loadScale = p.statics ? 1 : p.dt * p.dt;
   const g = derivatives ? new Float64Array(2 * n) : null;
   const H = derivatives ? Array.from({ length: 2 * n }, () => new Float64Array(2 * n)) : null;
   let energy = 0;
   for (let i = 0; i < 2 * n; ++i) {
-    const m = mass[i >> 1],
+    const m = p.statics ? 0 : mass[i >> 1],
       delta = x[i] - predicted[i];
     energy += 0.5 * m * delta * delta;
+    // A constant world-space force does work on displacement from the rest mesh.
+    if (loads[i]) energy -= loadScale * loads[i] * (x[i] - rest[i]);
     if (g) {
-      g[i] = m * delta;
+      g[i] = m * delta - loadScale * loads[i];
       H[i][i] = m;
     }
   }
@@ -238,7 +249,7 @@ function evaluate(x, predicted, model, derivatives) {
     const J = a * d - b * c;
     if (!(J > 0)) return { energy: Infinity };
     const logJ = Math.log(J),
-      w = area * p.dt * p.dt;
+      w = p.statics ? area : area * p.dt * p.dt;
     if (p.logPenalty === 'squared-strain-log') {
       energy += squaredStrainEnergy(a, b, c, d, J, logJ, mu, w, gx, gy, dofs, g, H);
       continue;
@@ -285,7 +296,7 @@ function evaluate(x, predicted, model, derivatives) {
     }
   }
   const h2 = p.dHat * p.dHat,
-    stiffness = p.kappa * p.dt * p.dt;
+    stiffness = p.statics ? p.kappa : p.kappa * p.dt * p.dt;
   if (p.collision !== false) {
     for (let i = 1; i < 2 * n; i += 2) {
       const gap = x[i] - p.groundY;
@@ -435,7 +446,9 @@ function newtonDirection(g, H, free) {
 function solveStep(previous, velocity, model) {
   const { params: p, free } = model;
   const predicted = previous.slice();
-  for (const i of free) predicted[i] += p.dt * velocity[i] - (i % 2 ? p.dt * p.dt * p.gravity : 0);
+  if (!p.statics) {
+    for (const i of free) predicted[i] += p.dt * velocity[i] - (i % 2 ? p.dt * p.dt * p.gravity : 0);
+  }
   let x = previous.slice();
   const iterations = [];
   const result = (converged, reason, residual) => ({
@@ -484,8 +497,37 @@ function solveStep(previous, velocity, model) {
   }
 }
 
+// A frictionless floor can supply only an upward resultant. Internal forces
+// cancel over a connected body (or over all bodies when self-contact couples them).
+function checkStaticSupports(scene, model) {
+  const { params, loads, n } = model;
+  const groups = Array.from({ length: n }, (_, i) => params.selfCollision ? 0 : i);
+  if (!params.selfCollision) {
+    for (const [a, b, c] of scene.triangles) {
+      const first = groups[a], second = groups[b], third = groups[c];
+      for (let i = 0; i < n; i++)
+        if (groups[i] === second || groups[i] === third) groups[i] = first;
+    }
+  }
+  const supported = new Set(scene.pinned.map(i => groups[i]));
+  for (const group of new Set(groups)) {
+    if (supported.has(group)) continue;
+    let x = 0, y = 0, count = 0;
+    for (let i = 0; i < n; i++) {
+      if (groups[i] !== group) continue;
+      x += loads[2 * i];
+      y += loads[2 * i + 1];
+      count++;
+    }
+    const tol = count * params.tolerance;
+    if (Math.abs(x) > tol || (params.collision !== false ? y : Math.abs(y)) > tol)
+      throw new Error('Static load has an unsupported resultant. Pin the loaded body or balance its forces.');
+  }
+}
+
 export function prepareScene(scene) {
   const model = geometry(scene);
+  if (model.params.statics) checkStaticSupports(scene, model);
   const x = Float64Array.from(scene.initial.flat()),
     v = Float64Array.from(scene.velocities.flat());
   checkLayout(Float64Array.from(scene.rest.flat()), model, 'Rest mesh');
@@ -507,11 +549,12 @@ export function simulate(scene, onProgress) {
   const { model } = prepared;
   let { x, v } = prepared;
   const steps = [];
-  for (let i = 0; i < model.params.steps; i++) {
+  const count = model.params.statics ? 1 : model.params.steps;
+  for (let i = 0; i < count; i++) {
     const step = solveStep(x, v, model);
     if (!step.converged) return { steps, failure: { ...step, step: i + 1 } };
     const next = Float64Array.from(step.positions.flat());
-    v = next.map((value, k) => (value - x[k]) / model.params.dt);
+    v = model.params.statics ? new Float64Array(x.length) : next.map((value, k) => (value - x[k]) / model.params.dt);
     step.velocities = pairs(v);
     x = next;
     steps.push(step);

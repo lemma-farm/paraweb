@@ -32,7 +32,7 @@ export async function checkBrowserBackends() {
       if (
         js.result.failure?.reason !== fixture.failure ||
         (!fixture.failure &&
-          js.result.steps.length !== fixture.scene.params.steps)
+          js.result.steps.length !== (fixture.scene.params.statics ? 1 : fixture.scene.params.steps))
       ) {
         throw Error(`${fixture.name}: unexpected termination`);
       }

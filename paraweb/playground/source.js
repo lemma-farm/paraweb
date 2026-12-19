@@ -1,8 +1,10 @@
 import { encodeState } from './state.js';
+import loadReference from '../tests/reference/polyfem-loads.json';
 import squaredReference from '../tests/reference/polyfem-squared-strain.json';
 import spectralReference from '../tests/reference/polyfem-spectral.json';
 import references from '../tests/reference/polyfem-upstream.json';
 import traceAdapter from '../polyfem-wasm/trace.cpp?raw';
+import staticPatch from '../polyfem-wasm/static-trace.patch?raw';
 import selfContactPatch from '../polyfem-wasm/self-contact.patch?raw';
 import squaredStrainPatch from '../polyfem-wasm/squared-strain.patch?raw';
 import spectralPatch from '../polyfem-wasm/spectral-log.patch?raw';
@@ -29,6 +31,9 @@ export function renderSource(panel) {
     <h2>C/C++ source</h2>
     <h3>PolyFEM reference solver</h3>
     <p>The PolyFEM backend cross-compiles the upstream C++ solver at <code>76205bfd</code> with Emscripten. By default PolyFEM assembles its P1 neo-Hookean material and advances it with implicit Euler. IPC Toolkit builds its collision set and evaluates contact. PolySolve computes the sparse Newton update and runs its line search. The playground supplies the scene as native input files in browser memory. <a href="${polyfem}/src/polyfem/assembler/NeoHookeanElasticity.cpp">Material</a> · <a href="${polyfem}/src/polyfem/time_integrator/ImplicitEuler.cpp">Time integrator</a> · <a href="${polyfem}/src/polyfem/solver/forms/BarrierContactForm.cpp">Contact</a> · <a href="${polysolve}/src/polysolve/nonlinear/line_search/LineSearch.cpp">Line search</a></p>
+    <h3>Constant forces and static equilibrium</h3>
+    <p>A force is a world-space load at one mesh vertex. The editor passes it through PolyFEM’s nodal Neumann boundary data. Its potential is −f · u, where u is the vertex displacement. A force on a pinned vertex does no work while the pin holds.</p>
+    <p>Dynamics applies these forces at every implicit Euler step. Statics calls PolyFEM’s static nonlinear solver once to minimize elastic, contact and load potential energy, including gravity. The browser patch passes the initial displacement into that solve and records its Newton iterates and line-search trials. Initial velocity and the time-step settings apply to Dynamics. <a class="static-example">Replay a loaded triangle in static equilibrium</a>.</p>
     <h3>Elastic energies in 2D</h3>
     <p><strong>Neo-Hookean</strong> is the upstream default. Its energy density is W(F) = (μ/2)(tr(FᵀF) − 2) − μ log(det F) + (λ/2)[log(det F)]². The final term vanishes for an area-preserving deformation.</p>
     <p><strong>Spectral</strong> replaces the final term with (λ/8) tr([log(FᵀF)]²). Here log(FᵀF) is the matrix logarithm. Unequal stretches contribute even when det F = 1. <a class="spectral-example">Replay an area-preserving stretch</a>.</p>
@@ -50,6 +55,8 @@ export function renderSource(panel) {
   </article>`;
   panel.querySelector('.spectral-example').href = encodeState(spectralReference.cases[0].scene,
     { mode: 'replay', step: 1, iteration: 0, trial: 0, detail: true, settings: true });
+  panel.querySelector('.static-example').href = encodeState(loadReference.cases[0].scene,
+    { mode: 'replay', step: 1, iteration: 0, trial: 0, detail: true });
   panel.querySelector('.squared-example').href = encodeState(squaredReference.cases[0].scene,
     { mode: 'replay', step: 1, iteration: 0, trial: 0, detail: true });
   const body = panel.querySelector('tbody');
@@ -74,6 +81,7 @@ export function renderSource(panel) {
     'PolyFEM · spectral material': spectralPatch,
     'PolyFEM · squared-strain material': squaredStrainPatch,
     'PolyFEM · self-collision filter': selfContactPatch,
+    'PolyFEM · static initialization and trace': staticPatch,
     'PolySolve · complete source patch': polysolvePatch,
     'solver.c · compact solver': compactC,
     'IPC Toolkit · original barrier templates': barrierCxx,

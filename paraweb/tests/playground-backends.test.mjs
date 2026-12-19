@@ -61,7 +61,7 @@ for (const fixture of fixtures()) {
       );
     } else {
       assert.equal(js.result.failure, null);
-      assert.equal(js.result.steps.length, fixture.scene.params.steps);
+      assert.equal(js.result.steps.length, (fixture.scene.params.statics ? 1 : fixture.scene.params.steps));
     }
     for (const step of js.result.steps) {
       for (const i of fixture.scene.pinned)

@@ -33,6 +33,7 @@
             <button data-mode="rest" aria-pressed="true">Resting</button>
             <button data-mode="initial" aria-pressed="false">Initial</button>
             <button data-mode="velocity" aria-pressed="false">Velocity</button>
+            <button data-mode="force" aria-pressed="false">Force</button>
             <button data-mode="replay" aria-pressed="false" disabled>
               Replay
             </button>
@@ -124,7 +125,7 @@
               <select id="vertex"></select>
               <label class="pin-control" id="pin-label">Pinned <input id="pin" type="checkbox" /></label>
             </div>
-            <div id="vertex-speed-row" hidden>Speed <output id="vertex-speed"></output></div>
+            <div id="vertex-speed-row" hidden><span id="vector-label">Speed</span> <output id="vertex-speed"></output></div>
             <div class="pair">
               <label
                 ><span id="x-label">X position</span
@@ -151,6 +152,12 @@
           </section>
           <section aria-labelledby="physics-title">
             <h2 id="physics-title">Physics</h2>
+            <fieldset class="simulation-mode">
+              <legend>Simulation mode</legend>
+              <label><input id="dynamics" type="radio" name="simulation-mode" value="dynamics" checked />Dynamics</label>
+              <label><input id="statics" type="radio" name="simulation-mode" value="statics" />Statics</label>
+            </fieldset>
+            <small id="static-note" hidden>Minimize potential energy from the initial positions in one solve. Pins hold their initial positions.</small>
             <label class="stack">Elastic energy
               <select id="log-penalty" aria-describedby="log-formula">
                 <option value="square-of-trace">Neo-Hookean · PolyFEM default</option>
@@ -210,12 +217,12 @@
           aria-label="Simulation replay"
         >
           <div class="timeline-title">
-            <h2>Simulation replay</h2>
+            <h2 id="replay-heading">Simulation replay</h2>
             <output id="time"></output>
           </div>
           <div class="track">
             <button id="play">Play steps</button
-            ><label for="step">Time step</label
+            ><label for="step" id="step-label">Time step</label
             ><input id="step" type="range" min="0" value="0" step="1" /><output
               id="step-value"
             ></output>

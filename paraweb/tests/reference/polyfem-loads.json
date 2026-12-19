@@ -1,0 +1,311 @@
+{
+  "revision": "76205bfd1247570abbb9e552347b8b44cc62b0b2",
+  "cases": [
+    {
+      "id": "static-loaded-shear",
+      "scene": {
+        "rest": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "initial": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            -0.125,
+            0.875
+          ]
+        ],
+        "triangles": [
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "pinned": [
+          0,
+          1
+        ],
+        "velocities": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            3,
+            -4
+          ]
+        ],
+        "params": {
+          "dt": 0.05,
+          "steps": 3,
+          "young": 30,
+          "poisson": 0.25,
+          "density": 3,
+          "gravity": 3,
+          "groundY": 0,
+          "dHat": 0.08,
+          "kappa": 200,
+          "maxNewton": 30,
+          "tolerance": 1e-10,
+          "collision": false,
+          "armijo": 0.0001,
+          "shrink": 0.5,
+          "maxTrials": 40,
+          "statics": true
+        },
+        "forces": [
+          [
+            90,
+            -13
+          ],
+          [
+            50,
+            20
+          ],
+          [
+            1.5,
+            1.5
+          ]
+        ],
+        "backend": "polyfem"
+      },
+      "frames": [
+        {
+          "step": 0,
+          "positions": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -0.125,
+              0.875
+            ]
+          ],
+          "acceptedAlphas": []
+        },
+        {
+          "step": 1,
+          "positions": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.25,
+              0.9999999999999996
+            ]
+          ],
+          "acceptedAlphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dynamic-loaded-translation",
+      "scene": {
+        "rest": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "initial": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "triangles": [
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "pinned": [],
+        "velocities": [
+          [
+            0.25,
+            0.75
+          ],
+          [
+            0.25,
+            0.75
+          ],
+          [
+            0.25,
+            0.75
+          ]
+        ],
+        "params": {
+          "dt": 0.05,
+          "steps": 3,
+          "young": 30,
+          "poisson": 0.25,
+          "density": 3,
+          "gravity": 3,
+          "groundY": 0,
+          "dHat": 0.08,
+          "kappa": 200,
+          "maxNewton": 30,
+          "tolerance": 1e-10,
+          "collision": false,
+          "armijo": 0.0001,
+          "shrink": 0.5,
+          "maxTrials": 40,
+          "statics": false
+        },
+        "forces": [
+          [
+            1,
+            0.5
+          ],
+          [
+            1,
+            0.5
+          ],
+          [
+            1,
+            0.5
+          ]
+        ],
+        "backend": "polyfem"
+      },
+      "frames": [
+        {
+          "step": 0,
+          "time": 0.0,
+          "positions": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "acceptedAlphas": []
+        },
+        {
+          "step": 1,
+          "time": 0.05,
+          "positions": [
+            [
+              0.0175,
+              0.032499999999999994
+            ],
+            [
+              1.0175,
+              0.03250000000000001
+            ],
+            [
+              0.0175,
+              1.0325
+            ]
+          ],
+          "acceptedAlphas": [
+            1.0
+          ]
+        },
+        {
+          "step": 2,
+          "time": 0.1,
+          "positions": [
+            [
+              0.04000000000000001,
+              0.05999999999999998
+            ],
+            [
+              1.04,
+              0.06000000000000001
+            ],
+            [
+              0.04,
+              1.06
+            ]
+          ],
+          "acceptedAlphas": [
+            1.0
+          ]
+        },
+        {
+          "step": 3,
+          "time": 0.15000000000000002,
+          "positions": [
+            [
+              0.06750000000000002,
+              0.08249999999999995
+            ],
+            [
+              1.0675000000000001,
+              0.08250000000000002
+            ],
+            [
+              0.0675,
+              1.0825
+            ]
+          ],
+          "acceptedAlphas": [
+            1.0
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -7,7 +7,7 @@ const prefix = '#ipc2=';
 const legacyPrefix = '#ipc1=';
 const backends = ['polyfem', 'polyfem-js', 'polyfem-compare', 'wasm', 'js', 'compare'];
 const maxBytes = 32 * 1024;
-const modes = ['rest', 'initial', 'velocity', 'replay', 'source'];
+const modes = ['rest', 'initial', 'velocity', 'force', 'replay', 'source'];
 export const paramLimits = {
   dt: [0.0001, 0.2],
   steps: [1, 120],
@@ -83,7 +83,9 @@ function defaultView() {
 function checkScene(scene) {
   if (!backends.includes(scene.backend)) throw new Error('Unknown solver backend.');
   const count = scene.rest?.length;
-  for (const points of [scene.rest, scene.initial, scene.velocities]) {
+  const fields = [scene.rest, scene.initial, scene.velocities];
+  if (scene.forces !== undefined) fields.push(scene.forces);
+  for (const points of fields) {
     const limit = points === scene.velocities ? maxVelocityComponent : 1e5;
     if (
       !Array.isArray(points) ||
@@ -93,7 +95,7 @@ function checkScene(scene) {
         (p) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v) && Math.abs(v) <= limit),
       )
     ) {
-      throw new Error('Invalid node coordinates or velocities.');
+      throw new Error('Invalid node coordinates, velocities or forces.');
     }
   }
   const validIndex = (i) => Number.isInteger(i) && i >= 0 && i < count;
@@ -119,6 +121,8 @@ function checkScene(scene) {
   }
   if (scene.params.logPenalty !== undefined && !['trace-of-square', 'squared-strain-log'].includes(scene.params.logPenalty))
     throw new Error('Unknown elastic material.');
+  if (scene.params.statics !== undefined && typeof scene.params.statics !== 'boolean')
+    throw new Error('Invalid simulation mode.');
   if (typeof scene.params.collision !== 'boolean' ||
       (scene.params.selfCollision !== undefined && typeof scene.params.selfCollision !== 'boolean'))
     throw new Error('Invalid collision setting.');
@@ -134,8 +138,8 @@ export function readState(hash = location.hash) {
   if (!hash) return fallback;
   try {
     let scene, view;
-    if (hash.startsWith('#ipc3=')) {
-      ({ scene, view } = unpackState(hash.slice(6), v3Scene(), defaultView()));
+    if (hash.startsWith('#ipc3=') || hash.startsWith('#ipc4=')) {
+      ({ scene, view } = unpackState(hash.slice(6), v3Scene(), defaultView(), hash.startsWith('#ipc4=')));
     } else {
       const legacy = hash.startsWith(legacyPrefix);
       if (!legacy && !hash.startsWith(prefix)) throw new Error('Unknown link version.');

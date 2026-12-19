@@ -75,9 +75,11 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     }
     ctx.setLineDash([]);
   }
-  function endpoint(scene, i) {
+  function endpoint(scene, i, mode) {
+    const force = mode === 'force';
+    const vector = force ? scene.forces?.[i] ?? [0, 0] : scene.velocities[i];
     return toWorld(velocityTip(
-      toScreen(scene.initial[i]), scene.velocities[i], scene.velocityMultiplier ?? 1,
+      toScreen(scene.initial[i]), vector, force ? 1 : scene.velocityMultiplier ?? 1,
       canvas.clientWidth, canvas.clientHeight,
     ));
   }
@@ -211,13 +213,14 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
         ctx.fillStyle = '#2e5049';
         ctx.fillText(i + 1, x + 8, y - 7);
       }
-      if (mode === 'velocity' && !scene.pinned.includes(i)) {
-        const end = endpoint(scene, i);
-        arrow(p, end, '#b55b29');
+      if (mode === 'force' || (mode === 'velocity' && !scene.pinned.includes(i))) {
+        const end = endpoint(scene, i, mode);
+        const color = mode === 'force' ? '#774a8d' : '#b55b29';
+        arrow(p, end, color);
         const [ex, ey] = toScreen(end);
         ctx.beginPath();
         ctx.arc(ex, ey, 4, 0, Math.PI * 2);
-        ctx.strokeStyle = '#a85627';
+        ctx.strokeStyle = color;
         ctx.stroke();
       }
     });
@@ -274,8 +277,8 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     }
     points.forEach((p, i) => {
       hit(p, i, 'vertex');
-      if (mode === 'velocity' && !scene.pinned.includes(i))
-        hit(endpoint(scene, i), i, 'tip');
+      if (mode === 'force' || (mode === 'velocity' && !scene.pinned.includes(i)))
+        hit(endpoint(scene, i, mode), i, 'tip');
     });
     if (mode === 'rest' && tool === 'face' && vertex < 0) {
       const pending = picks
@@ -331,9 +334,9 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     const p = pointer(event),
       { mode, scene } = current();
     const value =
-      mode === 'velocity'
+      mode === 'velocity' || mode === 'force'
         ? velocityAtTip(
-            toScreen(scene.initial[dragging.vertex]), toScreen(p), scene.velocityMultiplier ?? 1,
+            toScreen(scene.initial[dragging.vertex]), toScreen(p), mode === 'force' ? 1 : scene.velocityMultiplier ?? 1,
             canvas.clientWidth, canvas.clientHeight,
           )
         : p;

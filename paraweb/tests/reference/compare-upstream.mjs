@@ -20,7 +20,7 @@ const dir = positionals[0]
   ? pathToFileURL(resolve(positionals[0]) + '/')
   : new URL('../../public/polyfem-engine/', import.meta.url);
 const referenceCases = [];
-for (const name of ['polyfem-upstream.json', 'polyfem-spectral.json', 'polyfem-squared-strain.json']) {
+for (const name of ['polyfem-upstream.json', 'polyfem-spectral.json', 'polyfem-squared-strain.json', 'polyfem-loads.json']) {
   const { cases } = JSON.parse(await readFile(new URL(name, import.meta.url), 'utf8'));
   referenceCases.push(...cases);
 }

@@ -4,10 +4,11 @@ import { polyfemFiles } from './polyfem-input.js';
 // editor coordinates only here. Obstacle degrees of freedom follow the mesh.
 export async function simulatePolyfem(scene, progress, createPolyFEM) {
   const files = polyfemFiles(scene);
+  const stepCount = scene.params.statics ? 1 : scene.params.steps;
   // PolyFEM's reduced system is empty when every node is constrained.
   // This case has a unique prescribed trajectory and requires no minimization.
   if (new Set(scene.pinned).size === scene.rest.length) {
-    const steps = Array.from({ length: scene.params.steps }, (_, i) => {
+    const steps = Array.from({ length: stepCount }, (_, i) => {
       const result = {
         positions: scene.initial.map((v) => [...v]),
         velocities: scene.rest.map(() => [0, 0]),
@@ -77,7 +78,7 @@ export async function simulatePolyfem(scene, progress, createPolyFEM) {
           positions,
           iterations,
           converged: status?.converged !== false,
-          reason: status?.reason || 'PolyFEM completed the time step',
+          reason: status?.reason || (scene.params.statics ? 'PolyFEM completed the static solve' : 'PolyFEM completed the time step'),
           residual: status?.residual ?? null,
         };
         if (!step.converged) {
@@ -85,7 +86,7 @@ export async function simulatePolyfem(scene, progress, createPolyFEM) {
           break;
         }
         step.velocities = positions.map((point, i) =>
-          point.map((v, k) => (v - previous[i][k]) / scene.params.dt),
+          scene.params.statics ? [0, 0] : point.map((v, k) => (v - previous[i][k]) / scene.params.dt),
         );
         steps.push(step);
         previous = positions;
@@ -114,7 +115,7 @@ export async function simulatePolyfem(scene, progress, createPolyFEM) {
   } catch (e) {
     error = e?.message || String(e);
   }
-  if (!failure && (error || steps.length !== scene.params.steps)) {
+  if (!failure && (error || steps.length !== stepCount)) {
     const reason = message || error || 'PolyFEM ended before completing the requested steps.';
     if (!order) throw Error(reason);
     failure = {

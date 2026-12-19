@@ -22,7 +22,7 @@ import {
 import { startSimulation } from './run.js';
 
 const $ = (id) => document.getElementById(id);
-const modes = ['rest', 'initial', 'velocity', 'replay', 'source'];
+const modes = ['rest', 'initial', 'velocity', 'force', 'replay', 'source'];
 const tools = ['move', 'add', 'face', 'remove-face'];
 const labels = {
   dt: 'Time step (s)',
@@ -50,6 +50,7 @@ const hints = {
   initial: 'Drag vertices to set their starting positions.',
   velocity:
     'Click a vertex to pin or unpin it. Drag a free vertex or its arrow tip to set velocity. Arrows show the velocity at 1×.',
+  force: 'Drag a vertex or arrow tip to set its constant force. You can also enter the force components below.',
   replay:
     'Drag the canvas to pan. Use Highlighted Newton step to move the mesh along its vertex paths.',
   add: 'Click empty space to add a vertex.',
@@ -103,12 +104,11 @@ const persist = () =>
     camera: board.getCamera(),
     settings: $('settings').open,
   });
-const pointArray = () =>
-  mode === 'velocity'
-    ? scene.velocities
-    : mode === 'rest'
-      ? scene.rest
-      : scene.initial;
+function pointArray() {
+  if (mode === 'force') return scene.forces ?? scene.rest.map(() => [0, 0]);
+  if (mode === 'velocity') return scene.velocities;
+  return mode === 'rest' ? scene.rest : scene.initial;
+}
 const record = () =>
   step > 0 ? (result?.steps[step - 1] ?? result?.failure) : null;
 const iterations = () => record()?.iterations ?? [];
@@ -226,9 +226,11 @@ function updateCoordinates() {
     $(id).max = limit;
   }
   const velocity = mode === 'velocity';
-  $('vertex-speed-row').hidden = !velocity;
-  const speed = !p || !velocity ? null : scene.pinned.includes(selected) ? 0 : Math.hypot(...p);
-  $('vertex-speed').value = speed === null ? '—' : numeric(speed) + ' units/s';
+  const force = mode === 'force';
+  $('vertex-speed-row').hidden = !velocity && !force;
+  $('vector-label').textContent = force ? 'Force magnitude' : 'Speed';
+  const magnitude = !p ? null : velocity && scene.pinned.includes(selected) ? 0 : Math.hypot(...p);
+  $('vertex-speed').value = magnitude === null ? '—' : numeric(magnitude) + (velocity ? ' units/s' : '');
   $('x').value = p?.[0] ?? '';
   $('y').value = p?.[1] ?? '';
   const locked =
@@ -236,8 +238,9 @@ function updateCoordinates() {
     !p ||
     (mode === 'velocity' && scene.pinned.includes(selected));
   $('x').disabled = $('y').disabled = locked;
-  $('x-label').textContent = mode === 'velocity' ? 'X velocity (scaled)' : 'X position';
-  $('y-label').textContent = mode === 'velocity' ? 'Y velocity (scaled)' : 'Y position';
+  const quantity = force ? 'force' : velocity ? 'velocity (scaled)' : 'position';
+  $('x-label').textContent = 'X ' + quantity;
+  $('y-label').textContent = 'Y ' + quantity;
 }
 function refresh() {
   const source = mode === 'source';
@@ -259,7 +262,7 @@ function refresh() {
       b.setAttribute('aria-pressed', String(b.dataset.tool === tool)),
     );
   $('tools').hidden = mode !== 'rest';
-  $('editor-heading').hidden = !['rest', 'initial', 'velocity'].includes(mode);
+  $('editor-heading').hidden = !['rest', 'initial', 'velocity', 'force'].includes(mode);
   $('initial-tools').hidden = mode !== 'initial';
   document
     .querySelectorAll('[data-initial-tool]')
@@ -305,7 +308,18 @@ function refresh() {
       'Choose corner ' + (picks.length + 1) + ' of 3. Press Escape to cancel.';
   if (mode === 'initial' && initialPin)
     hint = 'Click a vertex to pin or unpin it at its initial position.';
+  if (mode === 'force' && scene.pinned.includes(selected)) hint = 'This vertex is pinned. Its force is stored and takes effect on motion when the pin is released.';
+  const statics = Boolean(scene.params.statics);
+  if (mode === 'velocity' && statics) hint += ' Velocities apply only in Dynamics.';
   $('hint').textContent = hint;
+  $('statics').checked = statics;
+  $('dynamics').checked = !statics;
+  $('static-note').hidden = !statics;
+  for (const id of ['param-dt', 'param-steps']) $(id).parentElement.hidden = statics;
+  for (const id of ['run', 'run-header']) $(id).textContent = statics ? 'Solve equilibrium' : 'Run simulation';
+  $('replay-heading').textContent = statics ? 'Static equilibrium' : 'Simulation replay';
+  $('step-label').textContent = statics ? 'Configuration' : 'Time step';
+  $('play').hidden = statics;
   for (const name of Object.keys(labels))
     $('param-' + name).value = scene.params[name];
   $('density-value').value = String(scene.params.density);
@@ -368,12 +382,13 @@ function refreshReplay() {
     .map(([, j]) => j);
   $('step').max = result.steps.length + (result.failure ? 1 : 0);
   $('step').value = step;
-  $('step-value').textContent = failure
-    ? 'Failed step ' + step
-    : step + ' / ' + result.steps.length;
-  $('time').textContent = failure
-    ? 'Attempt at ' + numeric(step * scene.params.dt) + ' s'
-    : 't = ' + numeric(step * scene.params.dt) + ' s';
+  if (scene.params.statics) {
+    $('step-value').textContent = !step ? 'Initial' : failure ? 'Last iterate' : 'Equilibrium';
+    $('time').textContent = '';
+  } else {
+    $('step-value').textContent = failure ? 'Failed step ' + step : step + ' / ' + result.steps.length;
+    $('time').textContent = (failure ? 'Attempt at ' : 't = ') + numeric(step * scene.params.dt) + ' s';
+  }
   $('iteration').replaceChildren(
     option('No trial selected', -1),
     ...all.flatMap((_, i) =>
@@ -420,7 +435,7 @@ function refreshReplay() {
     : frame
       ? all.length +
         (all.length === 1 ? ' Newton iteration' : ' Newton iterations')
-      : 'Initial positions and velocities';
+      : scene.params.statics ? 'Initial positions' : 'Initial positions and velocities';
   const attempt = iteration?.trials[trial];
   $('trace-summary').textContent = attempt
     ? [
@@ -453,7 +468,7 @@ function moveVertex(i, value, dragged = false) {
     clearDragVector(scene, 'initial', i);
   }
   if (mode === 'velocity' && scene.pinned.includes(i)) return;
-  if (dragged && ['initial', 'velocity'].includes(mode)) {
+  if (dragged && ['initial', 'velocity', 'force'].includes(mode)) {
     try {
       setDragVector(scene, mode, i, value);
     } catch (error) {
@@ -462,6 +477,7 @@ function moveVertex(i, value, dragged = false) {
     }
   } else {
     if (mode !== 'rest') clearDragVector(scene, mode, i);
+    if (mode === 'force') scene.forces ??= scene.rest.map(() => [0, 0]);
     pointArray()[i] = value;
   }
   invalidate();
@@ -644,6 +660,7 @@ $('clear').onclick = () => {
   invalidate();
   for (const key of ['rest', 'initial', 'velocities', 'triangles', 'pinned'])
     scene[key] = [];
+  delete scene.forces;
   delete scene.dragData;
   selected = -1;
   picks = [];
@@ -676,6 +693,15 @@ for (const [name, label] of Object.entries(labels)) {
     }
     invalidate();
     scene.params[name] = input.valueAsNumber;
+    refresh();
+    persist();
+  };
+}
+for (const id of ['statics', 'dynamics']) {
+  $(id).onchange = () => {
+    invalidate();
+    if ($('statics').checked) scene.params.statics = true;
+    else delete scene.params.statics;
     refresh();
     persist();
   };
@@ -832,10 +858,10 @@ async function run(restoreView = null) {
   try {
     active = startSimulation(scene, (completed) => {
       if (job === active)
-        status('Solving step ' + completed + ' / ' + scene.params.steps + '…');
+        status(scene.params.statics ? 'Solving equilibrium…' : 'Solving step ' + completed + ' / ' + scene.params.steps + '…');
     });
     job = active;
-    status('Running simulation…');
+    status(scene.params.statics ? 'Solving equilibrium…' : 'Running simulation…');
     refresh();
     const output = await active.promise;
     if (job !== active) return;
@@ -877,7 +903,9 @@ async function run(restoreView = null) {
       [iter, trial] = allTrials[clamp(index, ...range)];
     }
     status(
-      result.failure
+      scene.params.statics
+        ? (result.failure ? 'Static solve stopped · ' + result.failure.reason : 'Static equilibrium solved.')
+        : result.failure
         ? 'Stopped at step ' +
             result.failure.step +
             ' · ' +

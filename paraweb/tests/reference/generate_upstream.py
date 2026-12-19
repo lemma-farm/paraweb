@@ -81,6 +81,29 @@ def squared_strain_shear():
     return scene
 
 
+def loaded_scenes():
+    script = """import {loadedTriangle} from './tests/playground-backend-fixtures.mjs';
+console.log(JSON.stringify([loadedTriangle(true), loadedTriangle(false)]));"""
+    loaded = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", script], cwd=ROOT / "paraweb", text=True))
+    return list(zip(["static-loaded-shear", "dynamic-loaded-translation"], loaded, strict=True))
+
+
+def static_frames(binary, folder, scene):
+    folder.mkdir(parents=True, exist_ok=True)
+    inputs = write_translated_inputs(folder, scene)
+    out = folder / "output"
+    with (folder / "native.log").open("w") as stream:
+        subprocess.run([binary, "-j", inputs, "--max_threads", "1", "-o", out],
+                       stdout=stream, stderr=subprocess.STDOUT, check=True)
+    # PolyFEM writes static displacements in input-node order. Frame zero
+    # stores the supplied starting iterate. Frame one is the equilibrium.
+    displacements = np.loadtxt(out / "solution.txt")
+    positions = np.asarray(scene["rest"]) + displacements
+    return [{"step": 0, "positions": scene["initial"]},
+            {"step": 1, "positions": positions.tolist()}]
+
+
 def generate(binary, workspace, target, material):
     impact = fixture(True)
     impact["params"]["dt"] = 0.055
@@ -91,11 +114,16 @@ def generate(binary, workspace, target, material):
         scenes = [("spectral-area-preserving-stretch", spectral_stretch())]
     elif material == "squared-strain":
         scenes = [("squared-strain-shear", squared_strain_shear())]
+    elif material == "loads":
+        scenes = loaded_scenes()
     cases = []
     for name, scene in scenes:
         scene["backend"] = "polyfem"
         folder = workspace / name
-        frames = native_frames(binary, folder, scene, write_translated_inputs)
+        if scene["params"].get("statics"):
+            frames = static_frames(binary, folder, scene)
+        else:
+            frames = native_frames(binary, folder, scene, write_translated_inputs)
         record_alphas(folder, frames)
         if name == "interior-pin-and-detached-island":
             check_detached_motion(scene, frames)
@@ -113,6 +141,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--spectral", action="store_const", dest="material", const="spectral")
     group.add_argument("--squared-strain", action="store_const", dest="material", const="squared-strain")
+    group.add_argument("--loads", action="store_const", dest="material", const="loads")
     parser.set_defaults(material="upstream")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()

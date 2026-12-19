@@ -310,6 +310,18 @@ select {
 #settings {
   margin-bottom: 12px;
 }
+.simulation-mode {
+  display: flex;
+  gap: 12px;
+  padding: 0;
+  margin: 10px 0 6px;
+  border: 0;
+  font-size: 0.85rem;
+}
+.simulation-mode legend { margin-bottom: 4px; padding: 0; }
+.simulation-mode label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
+.simulation-mode input { margin: 0; accent-color: var(--green); }
+#static-note { display: block; color: #425a57; }
 .material-formula {
   padding: 8px 10px;
   background: #f3f6f3;

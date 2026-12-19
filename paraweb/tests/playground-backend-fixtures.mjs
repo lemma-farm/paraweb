@@ -88,6 +88,26 @@ export function contactFixtures() {
   return probes;
 }
 
+export function loadedTriangle(statics) {
+  const scene = sceneFrom([[0, 0], [1, 0], [0, 1]], [[0, 1, 2]], {
+    statics, steps: 3, dt: 0.05, gravity: 3, density: 3, young: 30,
+    poisson: 0.25, collision: false, maxNewton: 30, tolerance: 1e-10,
+  });
+  if (statics) {
+    scene.pinned = [0, 1];
+    // The displaced apex is the requested starting iterate. At equilibrium
+    // F is simple shear of 1/4. The vertical tip load cancels gravity.
+    scene.initial[2] = [-0.125, 0.875];
+    scene.forces = [[90, -13], [50, 20], [1.5, 1.5]];
+    scene.velocities[2] = [3, -4];
+  } else {
+    // All vertices have mass 1/2. Uniform acceleration keeps the triangle rigid.
+    scene.forces = scene.rest.map(() => [1, 0.5]);
+    scene.velocities = scene.rest.map(() => [0.25, 0.75]);
+  }
+  return scene;
+}
+
 function largePatch() {
   const points = [],
     faces = [];
@@ -146,6 +166,8 @@ export function fixtures() {
   return [
     { name: 'default drop', scene: defaultScene() },
     ...contactFixtures(),
+    { name: 'static loaded shear', scene: loadedTriangle(true) },
+    { name: 'dynamic uniform nodal force and gravity', scene: loadedTriangle(false) },
     { name: 'squared strain impact', scene: impact({ young: 2.6, logPenalty: 'squared-strain-log' }) },
     { name: 'spectral log impact', scene: impact({ logPenalty: 'trace-of-square' }) },
     {

@@ -83,3 +83,11 @@ test('legacy contact links preserve the former joint ground and mesh setting', (
     assert.equal(p.selfCollision ?? p.collision, enabled);
   }
 });
+
+test('links preserve static mode, nodal forces and the dynamic initial velocities', () => {
+  const scene = defaultScene();
+  scene.params.statics = true;
+  scene.forces = scene.rest.map((_, i) => [i / 8, (1 - i) / 4]);
+  scene.velocities[0] = [3, -4];
+  assert.deepEqual(readState(encodeState(scene, view)).scene, scene);
+});
