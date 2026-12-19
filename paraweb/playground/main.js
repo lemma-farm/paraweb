@@ -49,7 +49,6 @@ const hints = {
   velocity:
     'Click a vertex to pin or unpin it. Drag a free vertex or its arrow tip to set velocity. Arrows show the velocity at 1×.',
   force: 'Drag a vertex or arrow tip to set its constant force. You can also enter the force components below.',
-  settings: 'Drag the canvas to pan.',
   replay:
     'Drag the canvas to pan. Use Highlighted Newton step to move the mesh along its vertex paths.',
   add: 'Click empty space to add a vertex.',
@@ -243,14 +242,19 @@ function refresh() {
   const statics = Boolean(scene.params.statics);
   if (statics && mode === 'velocity') mode = 'force';
   const settings = mode === 'settings';
-  $('velocity-tab').tabIndex = statics ? 0 : -1;
-  if (statics) $('velocity-tab').setAttribute('aria-describedby', 'velocity-tip');
-  else $('velocity-tab').removeAttribute('aria-describedby');
+  $('canvas-panel').hidden = settings;
   $('settings-panel').hidden = !settings;
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
     b.disabled = (b.dataset.mode === 'velocity' && statics) ||
       (b.dataset.mode === 'replay' && !result && !savedReplay);
+    const hint = b.nextElementSibling;
+    if (hint?.getAttribute('role') === 'tooltip') {
+      const tab = b.parentElement;
+      tab.tabIndex = b.disabled ? 0 : -1;
+      if (b.disabled) tab.setAttribute('aria-describedby', hint.id);
+      else tab.removeAttribute('aria-describedby');
+    }
   });
   document
     .querySelectorAll('[data-tool]')

@@ -125,7 +125,8 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       // Rejected trials are overlays. Their proposed displacements can dwarf the mesh.
       for (const path of paths) trajectory.push(path.start, path.end);
     }
-    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    // A settings link can open with the 3:2 artboard hidden and no saved camera.
+    const aspect = canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : 3 / 2;
     const [x, y, width] = fittedCamera(trajectory, aspect) ??
       fittedCamera([points], aspect) ?? fittedCamera(reference, aspect) ?? [0, 0.5, 3.2];
     center = [x, y];
