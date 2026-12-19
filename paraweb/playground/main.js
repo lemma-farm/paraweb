@@ -22,7 +22,7 @@ import {
 import { startSimulation } from './run.js';
 
 const $ = (id) => document.getElementById(id);
-const modes = ['rest', 'initial', 'velocity', 'force', 'replay', 'source'];
+const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay', 'source'];
 const tools = ['move', 'add', 'face', 'remove-face'];
 const labels = {
   dt: 'Time step (s)',
@@ -51,6 +51,7 @@ const hints = {
   velocity:
     'Click a vertex to pin or unpin it. Drag a free vertex or its arrow tip to set velocity. Arrows show the velocity at 1×.',
   force: 'Drag a vertex or arrow tip to set its constant force. You can also enter the force components below.',
+  settings: 'Drag the canvas to pan.',
   replay:
     'Drag the canvas to pan. Use Highlighted Newton step to move the mesh along its vertex paths.',
   add: 'Click empty space to add a vertex.',
@@ -102,7 +103,6 @@ const persist = () =>
     initialPin,
     picks: [...picks],
     camera: board.getCamera(),
-    settings: $('settings').open,
   });
 function pointArray() {
   if (mode === 'force') return scene.forces ?? scene.rest.map(() => [0, 0]);
@@ -246,10 +246,11 @@ function refresh() {
   const statics = Boolean(scene.params.statics);
   if (statics && mode === 'velocity') mode = 'force';
   const source = mode === 'source';
-  $('canvas').classList.toggle('pannable', mode === 'replay');
+  const settings = mode === 'settings';
+  $('canvas').classList.toggle('pannable', mode === 'replay' || settings);
   $('source-panel').hidden = !source;
-  for (const selector of ['.artboard', '.caption', '.inspector'])
-    document.querySelector(selector).hidden = source;
+  $('settings-panel').hidden = !settings;
+  $('canvas-panel').hidden = source;
   if (source && !sourceRendered) {
     renderSource($('source-panel'));
     sourceRendered = true;
@@ -265,7 +266,7 @@ function refresh() {
       b.setAttribute('aria-pressed', String(b.dataset.tool === tool)),
     );
   $('tools').hidden = mode !== 'rest';
-  $('editor-heading').hidden = !['rest', 'initial', 'velocity', 'force'].includes(mode);
+  $('mesh-toolbar').hidden = !['rest', 'initial'].includes(mode);
   $('initial-tools').hidden = mode !== 'initial';
   document
     .querySelectorAll('[data-initial-tool]')
@@ -276,7 +277,7 @@ function refresh() {
       ),
     );
   $('cancel-face').hidden = !picks.length;
-  $('mesh-panel').hidden = mode === 'replay';
+  $('mesh-panel').hidden = mode === 'replay' || settings;
   $('remove').hidden = $('clear').hidden = mode !== 'rest';
   $('remove').disabled = selected < 0;
   $('pin-label').hidden = mode === 'replay';
@@ -297,11 +298,13 @@ function refresh() {
   $('pin').disabled = selected < 0;
   $('pin').checked = scene.pinned.includes(selected);
   $('vertex').replaceChildren(
-    ...scene.rest.map((_, i) => option('Vertex ' + (i + 1), i)),
+    ...scene.rest.map((_, i) => option('Vertex ' + (i + 1) + (scene.pinned.includes(i) ? ' · Pinned' : ''), i)),
   );
   $('vertex').value = selected;
   $('vertex').disabled = mode === 'replay' || !scene.rest.length;
   updateCoordinates();
+  $('pin-key').hidden = !scene.pinned.length;
+  $('pin-count').textContent = scene.pinned.length + ' pinned';
   $('size').textContent =
     scene.rest.length + ' vertices · ' + scene.triangles.length + ' triangles';
   let hint = hints[mode] ?? '';
@@ -596,11 +599,10 @@ function changeMode(value) {
     });
     return;
   }
-  const wasSource = mode === 'source';
+  const switchingCanvasModes = !['source', 'settings'].includes(mode) && !['source', 'settings'].includes(value);
   mode = value;
-  if (!wasSource && value !== 'source') picks = [];
+  if (switchingCanvasModes) picks = [];
   refresh();
-  if (!wasSource && value !== 'source') board.fit();
   persist();
 }
 for (const button of document.querySelectorAll('[data-mode]'))
@@ -758,9 +760,6 @@ $('zoom-out').onclick = () => {
   board.zoom(2);
   persist();
 };
-$('settings').ontoggle = () => {
-  if (scene) persist();
-};
 $('step').oninput = () => {
   halt();
   setStep(Number($('step').value));
@@ -916,8 +915,7 @@ async function run(restoreView = null) {
               ? ' step completed.'
               : ' steps completed.'),
     );
-    if (!board.restoreCamera(restoreView?.camera) && mode !== 'source')
-      board.fit();
+    if (restoreView?.camera) board.restoreCamera(restoreView.camera);
     persist();
   } catch (error) {
     if (active && job !== active) return;
@@ -987,7 +985,7 @@ function restore() {
   range = Array.isArray(v.range) ? v.range : null;
   picks =
     Array.isArray(v.picks) &&
-    ['rest', 'source'].includes(mode) &&
+    ['rest', 'source', 'settings'].includes(mode) &&
     tool === 'face'
       ? v.picks
           .filter((c) =>
@@ -998,7 +996,6 @@ function restore() {
           )
           .slice(0, 2)
       : [];
-  $('settings').open = v.settings === true;
   refresh();
   if (!board.restoreCamera(v.camera)) board.fit();
   status(state.warning ?? '');

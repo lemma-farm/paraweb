@@ -184,7 +184,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
         [5, 4],
       );
     }
-    if (mode !== 'rest' && mode !== 'replay')
+    if (['initial', 'velocity', 'force'].includes(mode))
       mesh(scene.rest, scene.triangles, '#899f97', 'transparent', [5, 4]);
     mesh(points, scene.triangles, '#23756a', '#5aa89a38');
     for (const { start, end, extension } of paths) {
@@ -222,10 +222,6 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       ctx.strokeStyle = '#1f665d';
       ctx.lineWidth = 2;
       ctx.stroke();
-      if (scene.pinned.includes(i)) {
-        ctx.fillStyle = '#172f33';
-        ctx.fillRect(x - 2, y - 2, 4, 4);
-      }
       if (mode !== 'replay') {
         ctx.font = '12px ui-monospace, monospace';
         ctx.fillStyle = '#2e5049';
@@ -272,11 +268,32 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
         });
       }
     }
+    // Draw fixed supports over arrows and trial marks, centered on the constrained vertex.
+    for (const i of scene.pinned) {
+      const [x, y] = toScreen(points[i]);
+      const focused = i === selected && mode !== 'replay' && mode !== 'settings';
+      if (focused) {
+        ctx.strokeStyle = '#173b40';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x - 9, y - 9, 18, 18);
+      }
+      ctx.fillStyle = '#934319';
+      ctx.fillRect(x - 6, y - 6, 12, 12);
+      ctx.strokeStyle = 'white';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 7, y - 7, 14, 14);
+      ctx.beginPath();
+      ctx.moveTo(x - 3, y - 3);
+      ctx.lineTo(x + 3, y + 3);
+      ctx.moveTo(x + 3, y - 3);
+      ctx.lineTo(x - 3, y + 3);
+      ctx.stroke();
+    }
   }
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || dragging) return;
     const { scene, mode, points, tool, initialPin, picks } = current();
-    if (mode === 'replay') {
+    if (mode === 'replay' || mode === 'settings') {
       dragging = { id: event.pointerId, panAnchor: pointer(event) };
       canvas.setPointerCapture(event.pointerId);
       return;

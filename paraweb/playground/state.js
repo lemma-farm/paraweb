@@ -7,7 +7,7 @@ const prefix = '#ipc2=';
 const legacyPrefix = '#ipc1=';
 const backends = ['polyfem', 'polyfem-js', 'polyfem-compare', 'wasm', 'js', 'compare'];
 const maxBytes = 32 * 1024;
-const modes = ['rest', 'initial', 'velocity', 'force', 'replay', 'source'];
+const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay', 'source'];
 export const paramLimits = {
   dt: [0.0001, 0.2],
   steps: [1, 120],
