@@ -38,7 +38,6 @@ header {
 .back:hover {
   text-decoration: underline;
 }
-.title-row,
 .timeline-title,
 .caption,
 .trace-controls,
@@ -53,24 +52,22 @@ header {
   align-items: center;
   gap: 8px;
 }
-.title-row,
 .timeline-title,
 .caption {
   justify-content: space-between;
 }
-.title-row {
-  margin-top: 5px;
-  flex-wrap: wrap;
-}
-.header-actions {
+.dialog-actions, .menu-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.header-actions .primary {
-  width: auto;
+.menu-actions {
+  margin-inline-start: auto;
+  gap: 5px;
 }
+.menu-actions button { white-space: nowrap; }
+#run { min-inline-size: 9.5em; }
 #share-status:not(:empty) {
   display: block;
   margin-top: 6px;
@@ -152,7 +149,8 @@ html {
 .modes {
   background: #f7faff;
   padding: 8px clamp(8px, 2vw, 18px);
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   border-bottom: 1px solid var(--rule);
 }
@@ -169,7 +167,7 @@ html {
   padding: 7px 10px;
 }
 .source-link:hover, .source-link:focus-visible { text-decoration: underline; }
-.modes button {
+.edit-modes button {
   background: transparent;
   border-color: transparent;
 }
@@ -190,8 +188,6 @@ html {
   font-size: 0.83rem;
 }
 .mode-with-hint:is(:hover, :focus-visible) button:disabled + [role="tooltip"] { display: block; }
-#replay-tab { margin-inline-start: auto; }
-#replay-tab #replay-tip { left: auto; right: 0; transform: none; width: max-content; max-width: 75vw; }
 .modes [data-mode='velocity']:disabled {
   background: #dae3ed;
 }
@@ -308,7 +304,6 @@ html {
   padding-inline-start: clamp(20px, 4vw, 48px);
 }
 #settings-panel .backend-label { margin-top: 10px; }
-#run { width: auto; margin-top: 16px; }
 .run-feedback {
   padding-inline: clamp(12px, 2vw, 24px);
 }
@@ -436,7 +431,6 @@ summary {
   border-color: var(--accent);
   color: white;
   font-weight: 600;
-  width: 100%;
 }
 .primary:hover:enabled {
   background: #16457f;
@@ -529,9 +523,6 @@ summary {
   .modes button, .source-link {
     padding: 6px;
   }
-  .title-row button {
-    font-size: 0.82rem;
-  }
   .trace-controls label {
     min-width: 105px;
   }
@@ -547,9 +538,6 @@ summary {
 @media (max-width: 510px) {
   h1 {
     font-size: clamp(1.45rem, 6.6vw, 1.95rem);
-  }
-  .title-row button {
-    white-space: nowrap;
   }
   .modes {
     padding: 6px;
@@ -587,8 +575,11 @@ summary {
   color: #983d24;
 }
 
-.modes [data-mode='replay'] {
-  font-weight: 650;
+@media (max-width: 940px) {
+  .menu-actions { margin-inline-start: 0; }
+}
+@media (max-width: 510px) {
+  .menu-actions { width: 100%; padding-top: 5px; border-top: 1px solid var(--rule); }
 }
 
 @media (min-width: 900px) {
@@ -612,6 +603,22 @@ summary {
     border-inline-start: 1px solid var(--rule);
     scrollbar-gutter: stable;
   }
+  .inspector:has(#mesh-panel:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+  }
+  .inspector:has(#mesh-panel:not([hidden])) .caption { display: contents; }
+  .inspector #hint, .inspector .mesh-counts {
+    color: #435e78;
+    font-size: 0.86rem;
+  }
+  .inspector:has(#mesh-panel:not([hidden])) #hint { padding: 14px 16px; }
+  .inspector:has(#mesh-panel:not([hidden])) .mesh-counts {
+    order: 1;
+    padding: 10px 16px;
+    background: #f7faff;
+    border-top: 1px solid var(--rule);
+  }
   .caption {
     align-items: start;
     flex-direction: column;
@@ -619,7 +626,26 @@ summary {
     border-top: 0;
   }
   #mesh-toolbar, #mesh-panel, .timeline { padding: 12px 16px; }
-  .vertex-inspector, .vertex-inspector .pair label { grid-template-columns: 1fr; }
+  #mesh-panel {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .vertex-inspector {
+    flex: 1;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    align-content: stretch;
+    padding-block: 4px;
+  }
+  .vertex-inspector .pair {
+    display: grid;
+    grid-template-columns: 1fr;
+    align-self: stretch;
+    align-content: space-evenly;
+    gap: 12px;
+  }
+  .vertex-inspector .pair label { grid-template-columns: 1fr; }
   .timeline-title { flex-wrap: wrap; }
   .trace-controls > label { min-width: 0; max-width: 100%; }
   #settings-panel { border-top: 0; padding-block: 12px; }

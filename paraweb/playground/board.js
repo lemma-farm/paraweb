@@ -193,7 +193,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     let removalVertex = -1;
     if (hover && mode === 'rest' && tool === 'remove-element') {
       const position = toWorld(hover);
-      removalVertex = hitHandle(position, scene, mode, points).vertex;
+      removalVertex = hitHandle(position, scene, mode, points);
       const face = triangleAt(scene, position);
       const faces = removalVertex >= 0 ? scene.triangles.filter(t => t.includes(removalVertex))
         : face >= 0 ? [scene.triangles[face]] : [];
@@ -312,13 +312,11 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   }
   function hitHandle(point, scene, mode, points) {
     let vertex = -1,
-      kind = 'vertex',
       distance = 17 / pixels;
     function hit(candidate, index, handle) {
       const d = Math.hypot(candidate[0] - point[0], candidate[1] - point[1]);
       if (d < distance || (d === distance && handle === 'vertex')) {
         vertex = index;
-        kind = handle;
         distance = d;
       }
     }
@@ -327,7 +325,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       if (mode === 'force' || (mode === 'velocity' && !scene.pinned.includes(i)))
         hit(endpoint(scene, i, mode), i, 'tip');
     });
-    return { vertex, kind };
+    return vertex;
   }
   canvas.addEventListener('pointerleave', () => {
     if (hover) {
@@ -337,7 +335,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   });
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || dragging) return;
-    const { scene, mode, points, tool, initialPin, picks } = current();
+    const { scene, mode, points, tool, picks } = current();
     if (mode === 'replay' || mode === 'settings') {
       dragging = { id: event.pointerId, panAnchor: pointer(event) };
       canvas.setPointerCapture(event.pointerId);
@@ -345,7 +343,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     }
     const anchor = pointer(event);
     let point = anchor;
-    const { vertex, kind } = hitHandle(point, scene, mode, points);
+    const vertex = hitHandle(point, scene, mode, points);
     if (mode === 'rest' && tool === 'face' && vertex < 0) {
       const pending = picks
         .filter(Array.isArray)
@@ -357,12 +355,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     const canDrag =
       vertex >= 0 &&
       (mode !== 'rest' || tool === 'move') &&
-      !(mode === 'velocity' && scene.pinned.includes(vertex)) &&
-      !(mode === 'initial' && initialPin);
-    const pinClick =
-      vertex >= 0 &&
-      ((mode === 'velocity' && kind === 'vertex') ||
-        (mode === 'initial' && initialPin));
+      !(mode === 'velocity' && scene.pinned.includes(vertex));
     dragging = {
       id: event.pointerId,
       vertex,
@@ -372,7 +365,6 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       y: event.clientY,
       moved: false,
       canDrag,
-      pinClick,
     };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -437,7 +429,7 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       return;
     }
     if (event.type === 'pointerup' && !gesture.moved)
-      onPick(gesture.vertex, gesture.point, gesture.pinClick ? 'pin' : 'pick');
+      onPick(gesture.vertex, gesture.point, 'pick');
     else if (gesture.moved && gesture.canDrag) onRelease();
   }
   canvas.addEventListener('pointerup', finish);

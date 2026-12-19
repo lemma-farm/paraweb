@@ -45,9 +45,9 @@ const materialFormulas = {
 };
 const hints = {
   rest: 'Drag a vertex to edit the rest mesh.',
-  initial: 'Drag vertices to set their starting positions.',
+  initial: 'Drag a vertex to set its starting position. Select Pinned to hold it there.',
   velocity:
-    'Click a vertex to pin or unpin it. Drag a free vertex or its arrow tip to set velocity. Arrows show the velocity at 1×.',
+    'Select a vertex to inspect its velocity. Drag a free vertex or its arrow tip to set velocity. Arrows show the velocity at 1×.',
   force: 'Drag a vertex or arrow tip to set its constant force. You can also enter the force components below.',
   replay:
     'Drag the canvas to pan. Use Highlighted Newton step to move the mesh along its vertex paths.',
@@ -63,7 +63,6 @@ const option = (text, value) => new Option(text, String(value));
 let scene,
   mode = 'rest',
   tool = 'move',
-  initialPin = false,
   selected = -1,
   picks = [];
 let result = null,
@@ -82,6 +81,8 @@ let result = null,
 const status = (message) => {
   $('status').textContent = message;
 };
+const canReplay = () => Boolean(result || savedReplay);
+const solveLabel = () => scene.params.statics ? 'Solve equilibrium' : 'Run simulation';
 const persist = () =>
   writeState(scene, {
     mode,
@@ -93,10 +94,9 @@ const persist = () =>
     lineSteps,
     newtonRange,
     highlight,
-    savedReplay: Boolean(result) || savedReplay,
+    savedReplay: canReplay(),
     selected,
     tool,
-    initialPin,
     picks: [...picks],
     camera: board.getCamera(),
   });
@@ -184,7 +184,6 @@ function boardState() {
     scene,
     mode,
     tool,
-    initialPin,
     picks,
     selected,
     points,
@@ -246,8 +245,7 @@ function refresh() {
   $('settings-panel').hidden = !settings;
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
-    b.disabled = (b.dataset.mode === 'velocity' && statics) ||
-      (b.dataset.mode === 'replay' && !result && !savedReplay);
+    b.disabled = b.dataset.mode === 'velocity' && statics;
     const hint = b.nextElementSibling;
     if (hint?.getAttribute('role') === 'tooltip') {
       const tab = b.parentElement;
@@ -261,17 +259,7 @@ function refresh() {
     .forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.tool === tool)),
     );
-  $('tools').hidden = mode !== 'rest';
-  $('mesh-toolbar').hidden = !['rest', 'initial'].includes(mode);
-  $('initial-tools').hidden = mode !== 'initial';
-  document
-    .querySelectorAll('[data-initial-tool]')
-    .forEach((button) =>
-      button.setAttribute(
-        'aria-pressed',
-        String((button.dataset.initialTool === 'pin') === initialPin),
-      ),
-    );
+  $('mesh-toolbar').hidden = mode !== 'rest';
   $('cancel-face').hidden = !picks.length;
   $('mesh-panel').hidden = mode === 'replay' || settings;
   $('remove').hidden = $('clear').hidden = mode !== 'rest';
@@ -303,15 +291,18 @@ function refresh() {
   if (mode === 'rest' && tool === 'face' && picks.length)
     hint =
       'Choose corner ' + (picks.length + 1) + ' of 3. Press Escape to cancel.';
-  if (mode === 'initial' && initialPin)
-    hint = 'Click a vertex to pin or unpin it at its initial position.';
   if (mode === 'force' && scene.pinned.includes(selected)) hint = 'This vertex is pinned. Its force is stored and takes effect on motion when the pin is released.';
   $('hint').textContent = hint;
   $('statics').checked = statics;
   $('dynamics').checked = !statics;
   $('static-note').hidden = !statics;
   for (const id of ['param-dt', 'param-steps']) $(id).parentElement.hidden = statics;
-  for (const id of ['run', 'run-header']) $(id).textContent = statics ? 'Solve equilibrium' : 'Run simulation';
+  const action = $('run');
+  action.disabled = Boolean(job);
+  if (job) action.textContent = statics ? 'Solving…' : 'Running…';
+  else action.textContent = canReplay() ? 'Replay' : solveLabel();
+  if (canReplay()) action.setAttribute('aria-pressed', String(mode === 'replay'));
+  else action.removeAttribute('aria-pressed');
   $('replay-heading').textContent = statics ? 'Static equilibrium' : 'Simulation replay';
   $('step-label').textContent = statics ? 'Configuration' : 'Time step';
   $('play').hidden = statics;
@@ -341,7 +332,6 @@ function refresh() {
         : 'The solver traces differ.');
     $('parity-status').classList.toggle('mismatch', !parity.equal);
   }
-  $('run-header').disabled = $('run').disabled = Boolean(job);
   $('cancel').hidden = !job;
   $('replay-panel').hidden = mode !== 'replay' || !result;
   if (mode === 'replay' && result) refreshReplay();
@@ -496,8 +486,7 @@ function selectAfterRemoval(mapping) {
 }
 function pick(i, p, action = 'pick') {
   if (i >= 0) selected = i;
-  if (action === 'pin') togglePin(i);
-  else if (action === 'pick' && mode === 'rest') {
+  if (action === 'pick' && mode === 'rest') {
     try {
       if (
         (tool === 'add' || tool === 'face') &&
@@ -598,12 +587,6 @@ function changeMode(value) {
 }
 for (const button of document.querySelectorAll('[data-mode]'))
   button.onclick = () => changeMode(button.dataset.mode);
-for (const button of document.querySelectorAll('[data-initial-tool]'))
-  button.onclick = () => {
-    initialPin = button.dataset.initialTool === 'pin';
-    refresh();
-    persist();
-  };
 function cancelCorners() {
   picks = [];
   refresh();
@@ -913,7 +896,10 @@ async function run(restoreView = null) {
     }
   }
 }
-$('run-header').onclick = $('run').onclick = () => run();
+$('run').onclick = () => {
+  if (canReplay()) changeMode('replay');
+  else run();
+};
 $('cancel').onclick = () => {
   job?.cancel();
   job = null;
@@ -932,7 +918,7 @@ async function copySceneLink(url, message) {
 $('share').onclick = () => {
   $('share-status').textContent = '';
   const url = persist();
-  if (result || savedReplay) return copySceneLink(url, 'Scene link copied.');
+  if (canReplay()) return copySceneLink(url, 'Scene link copied.');
   $('share-reason').textContent = job
     ? 'The simulation is still running. You can wait for the results or copy a link to the current inputs.'
     : 'These inputs have no matching simulation results. Run the simulation first, or copy a draft link.';
@@ -952,7 +938,7 @@ function restore() {
   scene = state.scene;
   const v = state.view ?? {};
   $('share-status').textContent = v.savedReplay === false && v.mode !== 'replay'
-    ? 'This scene has no saved run. Select Run simulation to see its results.'
+    ? 'This scene has no saved run. Select ' + solveLabel() + ' to see its results.'
     : '';
   savedReplay = v.savedReplay === true;
   mode = modes.includes(v.mode) && v.mode !== 'replay' ? v.mode : 'rest';
@@ -960,7 +946,6 @@ function restore() {
     ? clamp(v.selected ?? 0, 0, scene.rest.length - 1)
     : -1;
   tool = v.tool === 'remove-face' ? 'remove-element' : tools.includes(v.tool) ? v.tool : 'move';
-  initialPin = v.initialPin === true;
   step = v.step;
   iter = v.iteration;
   trial = v.trial;
