@@ -1,6 +1,7 @@
 import { deflateSync, inflateSync } from 'fflate';
 import { maxDrawnSpeed, maxVelocityComponent } from './velocity-arrows.js';
 
+export const scenePrefix = '#scene=';
 const modes = ['initial', 'velocity', 'force'];
 const maxBytes = 32768;
 const maxCoordinate = 1e5;
@@ -34,14 +35,13 @@ export function toE4M3(value) {
   }
   return lo | (value < 0 || Object.is(value, -0) ? 128 : 0);
 }
-// Two bytes store speed and one of 256 headings; the record tag distinguishes
-// these from earlier links whose two bytes encoded Cartesian components.
+// Two bytes store speed and one of 256 headings.
 function velocityCodes([x, y], scale) {
   const magnitude = Math.min(maxDrawnSpeed, Math.hypot(x, y) / scale);
   const ax = Math.abs(x), ay = Math.abs(y);
   const turn = ax + ay ? Math.round(64 * ay / (ax + ay)) : 0;
   const heading = x < 0 ? (y < 0 ? 128 + turn : 128 - turn) : (y < 0 ? 256 - turn : turn);
-  return [toE4M3(magnitude), heading % 256, 'polar'];
+  return [toE4M3(magnitude), heading % 256];
 }
 function decodeVelocity([speedCode, heading], scale) {
   if (speedCode > 126 || !Number.isInteger(heading) || heading < 0 || heading > 255)
@@ -53,13 +53,11 @@ function decodeVelocity([speedCode, heading], scale) {
   return [(dx / length) * speed || 0, (dy / length) * speed || 0];
 }
 function decodeVector(scene, mode, i, codes, scale) {
-  const polar = mode !== 'initial' && codes.length === 3 && codes[2] === 'polar';
-  if (!modes.includes(mode) || !Number.isInteger(i) || i < 0 || i >= scene.rest.length || (codes.length !== 2 && !polar))
+  if (!modes.includes(mode) || !Number.isInteger(i) || i < 0 || i >= scene.rest.length || codes.length !== 2)
     throw Error('Invalid packed node vector.');
-  const value = polar ? decodeVelocity(codes, scale) : codes.map((code, k) => {
-    const component = fromE4M3(code) * scale;
-    return mode === 'initial' ? scene.rest[i][k] + component : component;
-  });
+  const value = mode === 'initial'
+    ? codes.map((code, axis) => scene.rest[i][axis] + fromE4M3(code))
+    : decodeVelocity(codes, scale);
   const limit = mode === 'velocity' ? maxVelocityComponent : maxCoordinate;
   if (value.some((v) => !Number.isFinite(v) || Math.abs(v) > limit))
     throw Error('This multiplier puts a node or velocity outside the editor range.');
@@ -70,17 +68,16 @@ function vectors(scene, mode) {
   return mode === 'initial' ? scene.initial : scene.velocities;
 }
 function vectorScale(scene, mode) {
-  if (mode === 'force') return 1;
-  return (mode === 'velocity' ? scene.velocityMultiplier : scene.dragScale) ?? 1;
+  return mode === 'velocity' ? scene.velocityMultiplier ?? 1 : 1;
 }
 export function setDragVector(scene, mode, i, value) {
   const scale = vectorScale(scene, mode);
   let codes;
   if (mode === 'initial') {
     // Use compact offsets only when they reconstruct the exact mesh coordinates.
-    const delta = value.map((v, k) => (v - scene.rest[i][k]) / scale);
+    const delta = value.map((v, k) => v - scene.rest[i][k]);
     if (delta.every(v => Math.abs(v) <= 448)) codes = delta.map(toE4M3);
-    if (!codes || !codes.every((c, k) => scene.rest[i][k] + fromE4M3(c) * scale === value[k])) {
+    if (!codes || !codes.every((c, k) => scene.rest[i][k] + fromE4M3(c) === value[k])) {
       clearDragVector(scene, mode, i);
       scene.initial[i] = [...value];
       return;
@@ -126,10 +123,8 @@ const viewKeys = [
   'tool',
   'picks',
   'camera',
-  'settings',
   'range',
   'savedReplay',
-  'initialPin',
   'lineSteps',
   'newtonRange',
   'highlight',
@@ -140,9 +135,7 @@ const paramKeys = [
   'steps',
   'young',
   'poisson',
-  'density',
   'gravity',
-  'groundY',
   'dHat',
   'kappa',
   'maxNewton',
@@ -195,8 +188,8 @@ function restorePoints(changes, base) {
 }
 
 // Hex payload: codec byte (raw/DEFLATE), followed by little-endian header length,
-// UTF-8 header of sparse edits against the v3 defaults, and three bytes per drag
-// (node and format tag, then either E4M3 x/y or E4M3 speed and heading).
+// UTF-8 header of sparse edits against the editor defaults, and three bytes per drag
+// (kind and node index, then either E4M3 offsets or E4M3 speed and heading).
 export function packState(scene, view, defaults, baseView) {
   const h = {};
   if (scene.backend !== defaults.backend) h.b = scene.backend;
@@ -204,7 +197,6 @@ export function packState(scene, view, defaults, baseView) {
   if (!same(scene.triangles, defaults.triangles)) h.t = scene.triangles;
   if (scene.forces) h.f = changedPoints(scene.forces, scene.rest.map(() => [0, 0]), scene.dragData?.force);
   if (scene.pinned.length) h.p = scene.pinned;
-  if (scene.dragScale !== undefined) h.s = scene.dragScale;
   if (scene.velocityMultiplier !== undefined) h.m = scene.velocityMultiplier;
   for (const [key, edits] of [
     ['i', changedPoints(scene.initial, scene.rest, scene.dragData?.initial)],
@@ -226,10 +218,7 @@ export function packState(scene, view, defaults, baseView) {
       );
       if (!same(value, vectors(scene, mode)[index]))
         throw Error('Drag values differ from their stored coordinates.');
-      const format = codes[2] === 'polar' ? 64 : 0;
-      // The low five bits hold the node (at most 24); bit 5 tags force records in v4.
-      const tag = mode === 'force' ? 32 : kind << 7;
-      tail.push(tag | format | Number(index), codes[0], codes[1]);
+      tail.push((kind << 5) | Number(index), codes[0], codes[1]);
     }
   if (header.length + tail.length + 2 > maxBytes)
     throw Error('This scene exceeds the share-link size limit.');
@@ -238,12 +227,12 @@ export function packState(scene, view, defaults, baseView) {
   const useCompressed = compressed.length < raw.length;
   const bytes = useCompressed ? compressed : raw;
   return (
-    (scene.forces || scene.params.statics !== undefined || view.mode === 'force' ? '#ipc4=' : '#ipc3=') +
+    scenePrefix +
     (useCompressed ? '01' : '00') +
     Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
   );
 }
-export function unpackState(hex, defaults, baseView, hasForces = false) {
+export function unpackState(hex, defaults, baseView) {
   if (hex.length > 2 * (maxBytes + 1) || !/^(?:[\da-f]{2})+$/i.test(hex))
     throw Error('Invalid hexadecimal scene link.');
   const bytes = Uint8Array.from(hex.match(/../g), (s) => parseInt(s, 16));
@@ -254,6 +243,9 @@ export function unpackState(hex, defaults, baseView, hasForces = false) {
   const end = 2 + raw[0] + 256 * raw[1];
   if (end > raw.length || (raw.length - end) % 3) throw Error('Incomplete packed scene.');
   const h = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw.subarray(2, end)));
+  if (!h || typeof h !== 'object' || Array.isArray(h) ||
+      Object.keys(h).some(key => !['b', 'r', 't', 'p', 'f', 'm', 'i', 'v', 'c', 'w'].includes(key)))
+    throw Error('Invalid scene header.');
   const scene = {
     ...defaults,
     backend: h.b ?? defaults.backend,
@@ -263,32 +255,18 @@ export function unpackState(hex, defaults, baseView, hasForces = false) {
     params: restoreFields(h.c ?? [], defaults.params, paramKeys),
   };
   if (!Array.isArray(scene.rest) || scene.rest.length > 24) throw Error('Invalid rest mesh.');
-  if (hasForces && h.f !== undefined)
+  if (h.f !== undefined)
     scene.forces = restorePoints(h.f, scene.rest.map(() => [0, 0]));
   scene.initial = restorePoints(h.i ?? [], scene.rest);
   scene.velocities = restorePoints(h.v ?? [], baseVelocities(scene, defaults));
-  if (h.s !== undefined) {
-    checkScale(h.s);
-    scene.dragScale = h.s;
-  }
   if (h.m !== undefined) {
     checkScale(h.m);
     scene.velocityMultiplier = h.m;
   }
   for (let j = end; j < raw.length; j += 3) {
-    const force = hasForces && (raw[j] & 32);
-    if (force && (!scene.forces || (raw[j] & 192) !== 64)) throw Error('Invalid force vector tag.');
-    const mode = force ? 'force' : modes[raw[j] >> 7],
-      i = raw[j] & (hasForces ? 31 : 63),
-      codes = [raw[j + 1], raw[j + 2]];
-    if (raw[j] & 64) codes.push('polar');
-    const p = decodeVector(
-      scene,
-      mode,
-      i,
-      codes,
-      vectorScale(scene, mode),
-    );
+    const mode = modes[raw[j] >> 5], i = raw[j] & 31;
+    const codes = [raw[j + 1], raw[j + 2]];
+    const p = decodeVector(scene, mode, i, codes, vectorScale(scene, mode));
     scene.dragData ??= {};
     const group = (scene.dragData[mode] ??= {});
     if (group[i]) throw Error('Duplicate packed node vector.');

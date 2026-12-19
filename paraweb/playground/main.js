@@ -39,16 +39,13 @@ const labels = {
 };
 const neoHookeanBase = 'W(F) = (μ/2)(tr(FᵀF) − 2) − μ log(det F)';
 const materialFormulas = {
-  'square-of-trace': neoHookeanBase + ' + (λ/2)[log(det F)]²',
-  'trace-of-square': neoHookeanBase + ' + (λ/8) tr([log(FᵀF)]²)',
-  'squared-strain-log': 'W(F) = ‖FᵀF − I‖<sub>F</sub>² + μ log(det F)',
+  'neo-hookean': neoHookeanBase + ' + (λ/2)[log(det F)]²',
   'squared-strain-neg-log': 'W(F) = ‖FᵀF − I‖<sub>F</sub>² − μ log(det F)',
   'balanced-squared-strain': 'W(F) = ‖FᵀF − I‖<sub>F</sub>² + (μ/2)[tr(FᵀF) − 2 − 2 log(det F)]',
 };
 const materialNotes = {
   'squared-strain-neg-log': 'The log barrier resists collapse. Stress at F = I is −μI.',
   'balanced-squared-strain': 'Trace and log stresses cancel at every rigid rotation.',
-  'squared-strain-log': 'This saved scene uses the original positive log. Its energy decreases without bound as a triangle collapses.',
 };
 const hints = {
   rest: 'Drag a vertex to edit the rest mesh.',
@@ -67,11 +64,6 @@ const numeric = (n) =>
 const clamp = (n, low, high) =>
   Math.max(low, Math.min(high, Number.isInteger(n) ? n : low));
 const option = (text, value) => new Option(text, String(value));
-// Older links keep their original material until the user chooses a current one.
-const legacyMaterials = {
-  'trace-of-square': 'Spectral · saved scene',
-  'squared-strain-log': 'Squared strain + positive log · saved scene',
-};
 let scene,
   mode = 'rest',
   tool = 'move',
@@ -327,27 +319,17 @@ function refresh() {
     $('param-' + name).value = scene.params[name];
   $('density-value').value = String(scene.params.density);
   $('param-collision').checked = scene.params.collision;
-  const selfCollision = scene.params.selfCollision ?? scene.params.collision;
+  const selfCollision = scene.params.selfCollision;
   $('param-selfCollision').checked = selfCollision;
   $('collision-parameters').hidden = !scene.params.collision && !selfCollision;
-  const { young, poisson, logPenalty = 'square-of-trace' } = scene.params;
+  const { young, poisson, logPenalty = 'neo-hookean' } = scene.params;
   const youngPerMu = 2 * (1 + poisson);
   const mu = young / youngPerMu;
-  const materialSelect = $('log-penalty');
-  const savedOption = materialSelect.querySelector('option:disabled');
-  if (savedOption?.value !== logPenalty) {
-    savedOption?.remove();
-    if (legacyMaterials[logPenalty]) {
-      const legacy = option(legacyMaterials[logPenalty], logPenalty);
-      legacy.disabled = true;
-      materialSelect.append(legacy);
-    }
-  }
-  materialSelect.value = logPenalty;
+  $('log-penalty').value = logPenalty;
   $('log-formula').innerHTML = materialFormulas[logPenalty];
   $('material-note').textContent = materialNotes[logPenalty] ?? '';
   $('material-note').hidden = !materialNotes[logPenalty];
-  const usesLambda = logPenalty === 'square-of-trace' || logPenalty === 'trace-of-square';
+  const usesLambda = logPenalty === 'neo-hookean';
   $('material-parameters').hidden = $('material-coefficients').hidden = !usesLambda;
   $('shear-parameter').hidden = usesLambda;
   const shearInput = $('param-mu');
@@ -716,7 +698,7 @@ $('param-mu').onchange = ({currentTarget: input}) => {
     input.value = scene.params.young / youngPerMu;
     return;
   }
-  // Existing scene links and all solver backends store the equivalent E and ν.
+  // The solvers take the equivalent E and ν.
   const [min, max] = paramLimits.young;
   const young = Math.max(min, Math.min(max, input.valueAsNumber * youngPerMu));
   if (young === scene.params.young) return;
@@ -728,8 +710,7 @@ $('param-mu').onchange = ({currentTarget: input}) => {
 for (const id of ['statics', 'dynamics']) {
   $(id).onchange = () => {
     invalidate();
-    if ($('statics').checked) scene.params.statics = true;
-    else delete scene.params.statics;
+    scene.params.statics = $('statics').checked;
     refresh();
     persist();
   };
@@ -737,7 +718,7 @@ for (const id of ['statics', 'dynamics']) {
 $('log-penalty').onchange = () => {
   invalidate();
   const material = $('log-penalty').value;
-  if (material === 'square-of-trace') delete scene.params.logPenalty;
+  if (material === 'neo-hookean') delete scene.params.logPenalty;
   else scene.params.logPenalty = material;
   refresh();
   persist();
@@ -758,7 +739,6 @@ $('velocity-multiplier').oninput = () => {
   refresh();
   persist();
 };
-// Older links used one switch for both ground and self-contact.
 for (const name of ['collision', 'selfCollision']) {
   $('param-' + name).onchange = () => {
     invalidate();
@@ -917,10 +897,8 @@ async function run(restoreView = null) {
       const current = clamp(iter, ...visibleUpdates());
       if (current !== iter) trial = 0;
       iter = current;
-      const legacyPose = detail && restoreView?.lineSteps === undefined
-        ? iter + Number(Boolean(iterations()[iter].trials[trial]?.accepted)) : null;
-      const savedPose = Number.isSafeInteger(restoreView?.highlight) ? restoreView.highlight : legacyPose;
-      highlight = savedPose === null ? null : clamp(savedPose, ...poseBounds());
+      highlight = Number.isSafeInteger(restoreView?.highlight)
+        ? clamp(restoreView.highlight, ...poseBounds()) : null;
     }
     const allTrials = orderedTrials();
     range = validRange(restoreView?.range, allTrials.length);
@@ -1003,12 +981,12 @@ function restore() {
   selected = scene.rest.length
     ? clamp(v.selected ?? 0, 0, scene.rest.length - 1)
     : -1;
-  tool = v.tool === 'remove-face' ? 'remove-element' : tools.includes(v.tool) ? v.tool : 'move';
+  tool = tools.includes(v.tool) ? v.tool : 'move';
   step = v.step;
   iter = v.iteration;
   trial = v.trial;
   detail = Boolean(v.detail);
-  lineSteps = v.lineSteps === true || (v.lineSteps === undefined && Boolean(v.detail || v.range));
+  lineSteps = v.lineSteps === true;
   newtonRange = Array.isArray(v.newtonRange) ? v.newtonRange : null;
   highlight = Number.isSafeInteger(v.highlight) ? v.highlight : null;
   range = Array.isArray(v.range) ? v.range : null;

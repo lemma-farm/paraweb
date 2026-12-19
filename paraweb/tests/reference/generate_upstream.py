@@ -66,32 +66,25 @@ def record_alphas(folder, frames):
         frame["acceptedAlphas"] = alphas
 
 
-def spectral_stretch():
+def material_triangle():
     scene = fixture(False)
-    scene.update(rest=[[0, 0], [1, 0], [0, 1]], initial=[[0, 0], [1.25, 0], [0, 0.8]],
-                 pinned=[0], velocities=[[0, 0]] * 3)
-    scene["params"].update(steps=5, gravity=0, collision=False, logPenalty="trace-of-square")
-    return scene
-
-
-def squared_strain_shear():
-    scene = spectral_stretch()
-    scene.update(initial=[[0, 0], [1, 0], [0.25, 0.875]], pinned=[0, 1])
-    scene["params"].update(young=2.6, logPenalty="squared-strain-log")
+    scene.update(rest=[[0, 0], [1, 0], [0, 1]], initial=[[0, 0], [1, 0], [0.25, 0.875]],
+                 velocities=[[0, 0]] * 3)
+    scene["params"].update(steps=5, young=2.6)
     return scene
 
 
 def balanced_scenes():
-    shear = squared_strain_shear()
+    shear = material_triangle()
     shear["params"]["logPenalty"] = "balanced-squared-strain"
-    rotation = squared_strain_shear()
+    rotation = material_triangle()
     rotation["params"].update(logPenalty="balanced-squared-strain", steps=2)
     rotation.update(initial=[[2, 1], [2, 2], [1, 1]], pinned=[])
     return [("balanced-strain-shear", shear), ("balanced-rigid-rotation", rotation)]
 
 
 def negative_log_rest():
-    scene = squared_strain_shear()
+    scene = material_triangle()
     scene["initial"] = scene["rest"]
     scene["params"].update(logPenalty="squared-strain-neg-log", steps=2)
     return scene
@@ -126,11 +119,7 @@ def generate(binary, workspace, target, material):
     impact["velocities"] = [[0, -4]] * 3
     scenes = [("clamped-triangle", fixture(False)), ("ground-impact", fixture(True)),
               ("ccd-ground-impact", impact), ("interior-pin-and-detached-island", disconnected_patch())]
-    if material == "spectral":
-        scenes = [("spectral-area-preserving-stretch", spectral_stretch())]
-    elif material == "squared-strain":
-        scenes = [("squared-strain-shear", squared_strain_shear())]
-    elif material == "balanced":
+    if material == "balanced":
         scenes = balanced_scenes()
     elif material == "negative-log":
         scenes = [("negative-log-prestress", negative_log_rest())]
@@ -169,8 +158,6 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, default=ROOT / ".tools/polyfem-build/PolyFEM_bin")
     parser.add_argument("--keep-inputs", type=Path)
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--spectral", action="store_const", dest="material", const="spectral")
-    group.add_argument("--squared-strain", action="store_const", dest="material", const="squared-strain")
     group.add_argument("--balanced", action="store_const", dest="material", const="balanced")
     group.add_argument("--negative-log", action="store_const", dest="material", const="negative-log")
     group.add_argument("--loads", action="store_const", dest="material", const="loads")

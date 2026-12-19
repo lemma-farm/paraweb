@@ -5,7 +5,7 @@ import { simulatePolyfem } from '../../playground/polyfem.js';
 
 const engine = new URL('../../public/polyfem-engine/', import.meta.url);
 const referenceCases = [];
-for (const name of ['polyfem-upstream.json', 'polyfem-spectral.json', 'polyfem-squared-strain.json', 'polyfem-loads.json', 'polyfem-balanced.json', 'polyfem-negative-log.json']) {
+for (const name of ['polyfem-upstream.json', 'polyfem-loads.json', 'polyfem-balanced.json', 'polyfem-negative-log.json']) {
   const { cases } = JSON.parse(await readFile(new URL(name, import.meta.url), 'utf8'));
   referenceCases.push(...cases);
 }

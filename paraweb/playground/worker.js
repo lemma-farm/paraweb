@@ -13,8 +13,8 @@ self.onmessage = async ({ data: scene }) => {
       case 'polyfem-compare': {
         const run = async (js, callback) => {
           const filename = js ? 'polyfem-js.mjs' : 'polyfem.mjs';
-          // Version both halves of the module so a cached older engine cannot receive a new material.
-          const asset = (name) => new URL('../polyfem-engine/' + name + '?build=squared-strain-barriers-1', self.location.href).href;
+          // Load the module and its binary from the same build.
+          const asset = (name) => new URL('../polyfem-engine/' + name + '?build=current-materials-1', self.location.href).href;
           const { default: createPolyFEM } = await import(/* @vite-ignore */ asset(filename));
           return simulatePolyfem(scene, callback, options => createPolyFEM({ ...options, locateFile: asset }));
         };

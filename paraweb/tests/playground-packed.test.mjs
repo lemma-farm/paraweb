@@ -9,7 +9,7 @@ import {
   toE4M3,
 } from '../playground/packed-state.js';
 
-const view = { mode: 'replay', step: 4, iteration: 2, trial: 1, detail: true, range: [3, 7], lineSteps: true, newtonRange: [1, 4], highlight: 3 };
+const view = { mode: 'replay', step: 4, iteration: 2, trial: 1, detail: true, range: [3, 7], lineSteps: true, newtonRange: [1, 4], highlight: 3, trackCoM: true, savedReplay: true };
 test('E4M3FN bytes round-trip with ties to even, including subnormals and signed zero', () => {
   for (let b = 0; b < 256; b++) {
     if ((b & 127) === 127) assert.throws(() => fromE4M3(b));
@@ -27,7 +27,7 @@ test('hex scene preserves quantized drag vectors, typed coordinates, scale and r
   assert.deepEqual(scene.initial[0], [-0.1234, 0.5678]);
   setVelocityMultiplier(scene, 4);
   const link = encodeState(scene, view);
-  assert.match(link, /^#ipc3=[a-f0-9]+$/);
+  assert.match(link, /^#scene=[a-f0-9]+$/);
   assert.deepEqual(readState(link), { scene, view });
   assert.deepEqual(scene.initial[2], [Math.PI, 0.9876543219876543]);
   clearDragVector(scene, 'velocity', 1);
@@ -36,11 +36,12 @@ test('hex scene preserves quantized drag vectors, typed coordinates, scale and r
   assert.deepEqual(readState(encodeState(scene, view)).scene.initial[0], [3210, -9876]);
   assert.deepEqual(scene.velocities[1], v);
 });
-test('old scaled offsets open at the saved mesh positions and can be edited directly', () => {
-  const {scene} = readState('#ipc3=015367a8562a56b232d1514a56b28a36d53188d5512a07b20c749432f3324b321373947440a2b50c067a00');
-  assert.deepEqual(scene.initial[0], [1.3599999999999999, 1.8900000000000001]);
-  setDragVector(scene, 'initial', 0, [2.34567, 1.23456]);
-  assert.deepEqual(readState(encodeState(scene, view)).scene.initial[0], [2.34567, 1.23456]);
+test('exact offsets use unit coordinates and preserve drag edits', () => {
+  const scene = defaultScene();
+  scene.rest[0] = [1, 2];
+  setDragVector(scene, 'initial', 0, [0.5, 2.25]);
+  assert.deepEqual(scene.dragData.initial[0], [toE4M3(-0.5), toE4M3(0.25)]);
+  assert.deepEqual(readState(encodeState(scene, view)).scene, scene);
 });
 test('invalid range change is atomic and corrupt payloads report an error', () => {
   const scene = defaultScene();
@@ -48,7 +49,7 @@ test('invalid range change is atomic and corrupt payloads report an error', () =
   const before = structuredClone(scene);
   assert.throws(() => setVelocityMultiplier(scene, 4096));
   assert.deepEqual(scene, before);
-  assert.ok(readState('#ipc3=01ffffee').warning);
+  assert.ok(readState('#scene=01ffffee').warning);
 });
 
 test('full-length velocity has the same maximum speed at any heading, on the wire and in the solver', () => {
@@ -60,11 +61,6 @@ test('full-length velocity has the same maximum speed at any heading, on the wir
     assert.ok(Math.abs(Math.hypot(...scene.velocities[0]) - 448 * 4096) < 1e-9);
     assert.deepEqual(readState(encodeState(scene, view)).scene, scene);
   }
-  const old = defaultScene();
-  old.dragData = { velocity: { 0: [0x7e, 0xfe] } };
-  old.velocities[0] = [448, -448];
-  const restored = readState(encodeState(old, view));
-  assert.deepEqual(restored.scene, old);
 });
 
 test('independent ground and self-contact flags survive shared links', () => {
@@ -77,17 +73,22 @@ test('independent ground and self-contact flags survive shared links', () => {
   }
 });
 
-test('legacy contact links preserve the former joint ground and mesh setting', () => {
-  for (const [link, enabled] of [
-    ['#ipc3=0014007b2263223a5b352c302c31312c66616c73655d7d', false],
-    ['#ipc3=000b007b2263223a5b352c305d7d', true],
-  ]) {
-    const { scene, warning } = readState(link);
-    assert.ok(!warning);
-    const p = scene.params;
-    assert.equal(p.collision, enabled);
-    assert.equal(p.selfCollision ?? p.collision, enabled);
+test('retired links do not load as current scenes', () => {
+  for (const prefix of ['ipc1', 'ipc2', 'ipc3', 'ipc4']) {
+    const restored = readState('#' + prefix + '=0002007b7d');
+    assert.match(restored.warning, /Unrecognized scene link/);
+    assert.deepEqual(restored.scene, defaultScene());
   }
+});
+
+test('unsupported header fields and vector tags report invalid scene data', () => {
+  const raw = header => Buffer.from(JSON.stringify(header));
+  function link(header, tail = []) {
+    const bytes = raw(header);
+    return '#scene=' + Buffer.concat([Buffer.from([0, bytes.length, 0]), bytes, Buffer.from(tail)]).toString('hex');
+  }
+  assert.match(readState(link({s: 4})).warning, /header/);
+  assert.match(readState(link({}, [128, 1, 0])).warning, /packed node vector/);
 });
 
 test('links preserve static mode, nodal forces and the dynamic initial velocities', () => {

@@ -1,8 +1,8 @@
 diff --git a/json-specs/elastic-material-parameters.json b/json-specs/elastic-material-parameters.json
-index 14eb52a..4da6213 100644
+index c4ebf64..075d749 100644
 --- a/json-specs/elastic-material-parameters.json
 +++ b/json-specs/elastic-material-parameters.json
-@@ -13,6 +13,8 @@
+@@ -12,6 +12,8 @@
              "MooneyRivlin3ParamSymbolic",
              "UnconstrainedOgden",
              "IncompressibleOgden",
@@ -11,7 +11,7 @@ index 14eb52a..4da6213 100644
              "ActiveFiber",
              "HGOFiber",
              "HGODispersion",
-@@ -807,5 +809,73 @@
+@@ -737,5 +739,73 @@
          "spec_file": "value1.json",
          "default": 1,
          "doc": "Power exponent applied to the AMIPS energy before weighting."
@@ -86,7 +86,7 @@ index 14eb52a..4da6213 100644
      }
  ]
 diff --git a/src/polyfem/assembler/AssemblerUtils.cpp b/src/polyfem/assembler/AssemblerUtils.cpp
-index 0e41848..c065ced 100644
+index ecaabb3..42800a2 100644
 --- a/src/polyfem/assembler/AssemblerUtils.cpp
 +++ b/src/polyfem/assembler/AssemblerUtils.cpp
 @@ -1,6 +1,7 @@
@@ -97,7 +97,7 @@ index 0e41848..c065ced 100644
  #include <polyfem/assembler/Bilaplacian.hpp>
  #include <polyfem/assembler/Helmholtz.hpp>
  #include <polyfem/assembler/HookeLinearElasticity.hpp>
-@@ -103,6 +104,10 @@ namespace polyfem
+@@ -99,6 +100,10 @@ namespace polyfem
  				return std::make_shared<UnconstrainedOgdenElasticity>();
  			else if (formulation == "IncompressibleOgden")
  				return std::make_shared<IncompressibleOgdenElasticity>();
@@ -108,7 +108,7 @@ index 0e41848..c065ced 100644
  			else if (formulation == "VolumePenalty")
  				return std::make_shared<VolumePenalty>();
  			else if (formulation == "InversionBarrier")
-@@ -283,6 +288,8 @@ namespace polyfem
+@@ -276,6 +281,8 @@ namespace polyfem
  				"MooneyRivlin3ParamSymbolic",
  				"UnconstrainedOgden",
  				"IncompressibleOgden",
@@ -197,10 +197,10 @@ index e34e524..496d41d 100644
  	Bilaplacian.hpp
  	ElementAssemblyValues.cpp
 diff --git a/src/polyfem/varforms/VarFormFactory.cpp b/src/polyfem/varforms/VarFormFactory.cpp
-index da132e4..ed73444 100644
+index 039d122..d070ac0 100644
 --- a/src/polyfem/varforms/VarFormFactory.cpp
 +++ b/src/polyfem/varforms/VarFormFactory.cpp
-@@ -44,6 +44,8 @@ namespace polyfem::varform
+@@ -43,6 +43,8 @@ namespace polyfem::varform
  				   || formulation == "MaterialSum"
  				   || formulation == "UnconstrainedOgden"
  				   || formulation == "IncompressibleOgden"

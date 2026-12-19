@@ -52,8 +52,6 @@ export function polyfemFiles(scene) {
   }
   const mu = p.young/(2*(1+p.poisson)), lambda = 2*mu*p.poisson/(1-2*p.poisson);
   const material = {
-    'trace-of-square': 'SpectralLog2D',
-    'squared-strain-log': 'SquaredStrainLog2D',
     'squared-strain-neg-log': 'SquaredStrainNegLog2D',
     'balanced-squared-strain': 'BalancedSquaredStrain2D',
   }[p.logPenalty] ?? 'NeoHookean';
@@ -66,7 +64,7 @@ export function polyfemFiles(scene) {
       ...(p.statics ? {} : { velocity:nodalField(scene,scene.velocities.map((v,i)=>fixed.has(i)?[0,0]:v)) }),
     },
     contact:{
-      enabled:p.collision || p.selfCollision === true,
+      enabled:p.collision || (p.selfCollision ?? true),
       // Preserve standard desktop input whenever PolyFEM’s default pair filter suffices.
       ...(p.collision && p.selfCollision === false ? {self_contact:false} : {}),
       dhat:p.dHat, friction_coefficient:0, use_convergent_formulation:false,

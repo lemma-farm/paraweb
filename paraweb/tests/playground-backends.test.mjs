@@ -124,13 +124,20 @@ test('ground and self-contact toggle their own barriers and continuous collision
       }
     }
   }
+  // Ground can be off while self-contact retains the default enabled state.
+  horizontal.params.collision = false;
+  delete horizontal.params.selfCollision;
+  const implicitSelf = simulate(horizontal);
+  horizontal.params.selfCollision = true;
+  assert.deepEqual(implicitSelf, simulate(horizontal));
+  assert.deepEqual(implicitSelf, await simulateWasm(horizontal, undefined, bytes));
   const [free, self, ground, both] = energies;
   assert.ok(self > free && ground > free);
   assert.ok(Math.abs((self - free) + ground - both) < 1e-14);
 });
 
 test('balanced squared strain is stress free at rigid motions and differentiates shear and compression', async () => {
-  const { cases: [fixture] } = JSON.parse(await readFile(new URL('./reference/polyfem-squared-strain.json', import.meta.url)));
+  const { cases: [fixture] } = JSON.parse(await readFile(new URL('./reference/polyfem-balanced.json', import.meta.url)));
   const scene = structuredClone(fixture.scene);
   Object.assign(scene.params, { statics: true, logPenalty: 'balanced-squared-strain' });
   for (const pose of [scene.rest, [[2, 1], [2, 2], [1, 1]]]) {

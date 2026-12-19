@@ -24,7 +24,7 @@ def fixture(impact):
         "params": {
             "dt": 0.025, "steps": 8, "young": 90, "poisson": 0.3,
             "density": 1, "gravity": 0, "groundY": 0, "dHat": 0.08,
-            "kappa": 200, "collision": impact, "maxNewton": 50,
+            "kappa": 200, "collision": impact, "selfCollision": impact, "maxNewton": 50,
             "tolerance": 1e-9, "armijo": 0.0001, "shrink": 0.5, "maxTrials": 40,
         },
     }

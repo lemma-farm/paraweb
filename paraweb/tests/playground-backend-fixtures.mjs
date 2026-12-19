@@ -91,7 +91,7 @@ export function contactFixtures() {
 export function loadedTriangle(statics) {
   const scene = sceneFrom([[0, 0], [1, 0], [0, 1]], [[0, 1, 2]], {
     statics, steps: 3, dt: 0.05, gravity: 3, density: 3, young: 30,
-    poisson: 0.25, collision: false, maxNewton: 30, tolerance: 1e-10,
+    poisson: 0.25, collision: false, selfCollision: false, maxNewton: 30, tolerance: 1e-10,
   });
   if (statics) {
     scene.pinned = [0, 1];
@@ -170,8 +170,6 @@ export function fixtures() {
     { name: 'dynamic uniform nodal force and gravity', scene: loadedTriangle(false) },
     { name: 'negative-log squared strain impact', scene: impact({ young: 2.6, logPenalty: 'squared-strain-neg-log' }) },
     { name: 'balanced squared strain impact', scene: impact({ young: 2.6, logPenalty: 'balanced-squared-strain' }) },
-    { name: 'squared strain impact', scene: impact({ young: 2.6, logPenalty: 'squared-strain-log' }) },
-    { name: 'spectral log impact', scene: impact({ logPenalty: 'trace-of-square' }) },
     {
       name: 'ground barrier',
       scene: impact(),

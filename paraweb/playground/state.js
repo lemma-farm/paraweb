@@ -1,21 +1,14 @@
 import { maxVelocityComponent } from './velocity-arrows.js';
-import { inflateSync } from 'fflate';
-import { clearDragVector, packState, unpackState } from './packed-state.js';
+import { packState, scenePrefix, unpackState } from './packed-state.js';
 
-// Changing the solver model or the interpretation of a saved field requires a new link version.
-const prefix = '#ipc2=';
-const legacyPrefix = '#ipc1=';
 const backends = ['polyfem', 'polyfem-js', 'polyfem-compare', 'wasm', 'js', 'compare'];
-const maxBytes = 32 * 1024;
-const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay', 'source'];
+const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay'];
 export const paramLimits = {
   dt: [0.0001, 0.2],
   steps: [1, 120],
   young: [0.01, 100000],
   poisson: [0, 0.49],
-  density: [0.01, 1000],
   gravity: [0, 100],
-  groundY: [-100, 100],
   dHat: [0.001, 2],
   kappa: [0.001, 1000000],
   maxNewton: [1, 50],
@@ -25,8 +18,7 @@ export const paramLimits = {
   maxTrials: [1, 40],
 };
 
-// These defaults are part of the v3 wire format. Keep them stable when adding presets.
-function v3Scene() {
+export function defaultScene() {
   const rest = [
     [-0.64, 0.14],
     [0.47, 0.22],
@@ -54,24 +46,20 @@ function v3Scene() {
       young: 90,
       poisson: 0.3,
       density: 1,
-      gravity: 9.81,
+      gravity: 0,
       groundY: 0,
       dHat: 0.08,
       kappa: 200,
       maxNewton: 35,
       tolerance: 1e-6,
       collision: true,
+      selfCollision: true,
+      statics: false,
       armijo: 0.0001,
       shrink: 0.5,
       maxTrials: 40,
     },
   };
-}
-
-export function defaultScene() {
-  const scene = v3Scene();
-  scene.params.gravity = 0;
-  return scene;
 }
 
 function defaultView() {
@@ -119,71 +107,39 @@ function checkScene(scene) {
       throw new Error(`Invalid parameter ${name}.`);
     }
   }
-  if (scene.params.logPenalty !== undefined && !['trace-of-square', 'squared-strain-log', 'squared-strain-neg-log', 'balanced-squared-strain'].includes(scene.params.logPenalty))
+  if (scene.params.logPenalty !== undefined && !['squared-strain-neg-log', 'balanced-squared-strain'].includes(scene.params.logPenalty))
     throw new Error('Unknown elastic material.');
-  if (scene.params.statics !== undefined && typeof scene.params.statics !== 'boolean')
+  if (scene.params.density !== 1) throw new Error('Density must be one.');
+  if (scene.params.groundY !== 0) throw new Error('Ground height must be zero.');
+  if (typeof scene.params.statics !== 'boolean')
     throw new Error('Invalid simulation mode.');
   if (typeof scene.params.collision !== 'boolean' ||
-      (scene.params.selfCollision !== undefined && typeof scene.params.selfCollision !== 'boolean'))
+      typeof scene.params.selfCollision !== 'boolean')
     throw new Error('Invalid collision setting.');
 }
 
-export function encodeState(scene, view) {
-  const savedScene = scene.backend === undefined ? { ...scene, backend: 'js' } : scene;
-  return packState(savedScene, view, v3Scene(), defaultView());
+function checkView(view) {
+  if (!view || !modes.includes(view.mode)) throw new Error('Invalid editor or replay mode.');
+  for (const key of ['step', 'iteration', 'trial']) {
+    if (!Number.isSafeInteger(view[key]) || view[key] < 0) throw new Error('Invalid replay selection.');
+  }
 }
 
-// Keep old contact experiments at the same distance from the newly fixed ground.
-function restoreGround(scene, view) {
-  const height = scene.params.groundY;
-  scene.params.groundY = 0;
-  if (!height || !scene.params.collision) return;
-  if ([...scene.rest, ...scene.initial].some(([, y]) => Math.abs(y - height) > 1e5)) {
-    // At the editor boundary a translated mesh would no longer be shareable.
-    view.savedReplay = false;
-    if (view.mode === 'replay') view.mode = 'initial';
-    return 'The ground is now at y = 0. The mesh was already at the coordinate limit, so its positions were kept. Run again to update the results.';
-  }
-  const shift = ([x, y]) => [x, y - height];
-  scene.rest = scene.rest.map(shift);
-  scene.initial = scene.initial.map(shift);
-  // Rounding after a translation may make an old compact offset inexact.
-  for (const i of Object.keys(scene.dragData?.initial ?? {})) clearDragVector(scene, 'initial', i);
-  if (Array.isArray(view.camera) && view.camera.length === 3) view.camera[1] -= height;
-  if (Array.isArray(view.picks)) view.picks = view.picks.map(p => Array.isArray(p) ? shift(p) : p);
+export function encodeState(scene, view) {
+  checkScene(scene);
+  checkView(view);
+  return packState(scene, view, defaultScene(), defaultView());
 }
 
 export function readState(hash = location.hash) {
   const fallback = { scene: defaultScene(), view: defaultView() };
   if (!hash) return fallback;
   try {
-    let scene, view;
-    if (hash.startsWith('#ipc3=') || hash.startsWith('#ipc4=')) {
-      ({ scene, view } = unpackState(hash.slice(6), v3Scene(), defaultView(), hash.startsWith('#ipc4=')));
-    } else {
-      const legacy = hash.startsWith(legacyPrefix);
-      if (!legacy && !hash.startsWith(prefix)) throw new Error('Unknown link version.');
-      const encoded = hash.slice(legacy ? legacyPrefix.length : prefix.length);
-      if (encoded.length > maxBytes * 1.4 || !/^[a-zA-Z0-9_-]+$/.test(encoded))
-        throw new Error('Invalid link encoding.');
-      const bytes = Uint8Array.from(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')), (c) =>
-        c.charCodeAt(0),
-      );
-      const data = inflateSync(bytes, new Uint8Array(maxBytes + 1));
-      if (data.length > maxBytes) throw new Error('Scene exceeds the size limit.');
-      ({ scene, view } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)));
-      if (legacy && scene.backend === undefined) scene.backend = 'js';
-    }
-    for (const name of ['armijo', 'shrink', 'maxTrials']) {
-      if (scene.params[name] === undefined) scene.params[name] = fallback.scene.params[name];
-    }
+    if (!hash.startsWith(scenePrefix)) throw new Error('Unrecognized scene link.');
+    const { scene, view } = unpackState(hash.slice(scenePrefix.length), fallback.scene, fallback.view);
     checkScene(scene);
-    if (!view || !modes.includes(view.mode)) throw new Error('Invalid editor or replay mode.');
-    for (const key of ['step', 'iteration', 'trial']) {
-      if (!Number.isSafeInteger(view[key]) || view[key] < 0) throw new Error('Invalid replay selection.');
-    }
-    const warning = restoreGround(scene, view);
-    return { scene, view: { ...defaultView(), ...view }, ...(warning && { warning }) };
+    checkView(view);
+    return { scene, view };
   } catch (error) {
     return { ...fallback, warning: `Could not open this scene. ${error.message}` };
   }
