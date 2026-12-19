@@ -146,6 +146,7 @@ const paramKeys = [
   'armijo',
   'shrink',
   'maxTrials',
+  'logPenalty',
 ];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const baseVelocities = (scene, defaults) =>

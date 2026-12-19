@@ -1,0 +1,169 @@
+diff --git a/json-specs/elastic-material-parameters.json b/json-specs/elastic-material-parameters.json
+index c4ebf64..397429c 100644
+--- a/json-specs/elastic-material-parameters.json
++++ b/json-specs/elastic-material-parameters.json
+@@ -7,6 +7,7 @@
+             "HookeLinearElasticity",
+             "SaintVenant",
+             "NeoHookean",
++            "SpectralLog2D",
+             "MooneyRivlin",
+             "MooneyRivlin3Param",
+             "MooneyRivlin3ParamSymbolic",
+@@ -58,6 +59,40 @@
+         ],
+         "doc": "Material Parameters including ID, Lamé first ($\\lambda$), Lamé second ($\\mu$), density ($\\rho$)"
+     },
++    {
++        "pointer": "/",
++        "type": "object",
++        "type_name": "SpectralLog2D",
++        "required": [
++            "type",
++            "E",
++            "nu"
++        ],
++        "optional": [
++            "id",
++            "rho",
++            "phi",
++            "psi"
++        ],
++        "doc": "Material Parameters including ID, Young's modulus ($E$), Poisson's ratio ($\\nu$), density ($\\rho$)"
++    },
++    {
++        "pointer": "/",
++        "type": "object",
++        "type_name": "SpectralLog2D",
++        "required": [
++            "type",
++            "lambda",
++            "mu"
++        ],
++        "optional": [
++            "id",
++            "rho",
++            "phi",
++            "psi"
++        ],
++        "doc": "Material Parameters including ID, Lamé first ($\\lambda$), Lamé second ($\\mu$), density ($\\rho$)"
++    },
+     {
+         "pointer": "/",
+         "type": "object",
+diff --git a/src/polyfem/assembler/AssemblerUtils.cpp b/src/polyfem/assembler/AssemblerUtils.cpp
+index ecaabb3..a55f980 100644
+--- a/src/polyfem/assembler/AssemblerUtils.cpp
++++ b/src/polyfem/assembler/AssemblerUtils.cpp
+@@ -22,6 +22,7 @@
+ #include <polyfem/assembler/HGOFiber.hpp>
+ #include <polyfem/assembler/ActiveFiber.hpp>
+ #include <polyfem/assembler/HGODispersion.hpp>
++#include <polyfem/assembler/SpectralLog2D.hpp>
+ #include <polyfem/assembler/OgdenElasticity.hpp>
+ #include <polyfem/assembler/VolumePenalty.hpp>
+ #include <polyfem/assembler/SaintVenantElasticity.hpp>
+@@ -83,6 +84,8 @@ namespace polyfem
+ 				return std::make_shared<SaintVenantElasticity>();
+ 			else if (formulation == "NeoHookean")
+ 				return std::make_shared<NeoHookeanElasticity>();
++			else if (formulation == "SpectralLog2D")
++				return std::make_shared<SpectralLog2D>();
+ 			else if (formulation == "IsochoricNeoHookean")
+ 				return std::make_shared<IsochoricNeoHookean>();
+ 			else if (formulation == "MooneyRivlin")
+@@ -271,6 +274,7 @@ namespace polyfem
+ 				"HookeLinearElasticity",
+ 				"SaintVenant",
+ 				"NeoHookean",
++				"SpectralLog2D",
+ 				"MooneyRivlin",
+ 				"MooneyRivlin3Param",
+ 				"MooneyRivlin3ParamSymbolic",
+diff --git a/src/polyfem/assembler/GenericElasticNH.cpp b/src/polyfem/assembler/GenericElasticNH.cpp
+index a0d73a6..2ceaea8 100644
+--- a/src/polyfem/assembler/GenericElasticNH.cpp
++++ b/src/polyfem/assembler/GenericElasticNH.cpp
+@@ -1,10 +1,12 @@
+ #include "NeoHookeanElasticityAutodiff.hpp"
+ #include "IsochoricNeoHookean.hpp"
+ 
++#include "SpectralLog2D.hpp"
+ #include "GenericElastic.cpp"
+ 
+ namespace polyfem::assembler
+ {
+ 	template class GenericElastic<NeoHookeanAutodiff>;
+ 	template class GenericElastic<IsochoricNeoHookean>;
++	template class GenericElastic<SpectralLog2D>;
+ } // namespace polyfem::assembler
+diff --git a/src/polyfem/assembler/SpectralLog2D.hpp b/src/polyfem/assembler/SpectralLog2D.hpp
+new file mode 100644
+index 0000000..91cc3b8
+--- /dev/null
++++ b/src/polyfem/assembler/SpectralLog2D.hpp
+@@ -0,0 +1,52 @@
++#pragma once
++
++#include <polyfem/assembler/GenericElastic.hpp>
++#include <polyfem/assembler/MatParams.hpp>
++
++namespace polyfem::assembler
++{
++	// Playground material with lambda/8 * tr((log C)^2), C = F^T F.
++	class SpectralLog2D : public GenericElastic<SpectralLog2D>
++	{
++	public:
++		std::string name() const override { return "SpectralLog2D"; }
++		bool allow_inversion() const override { return false; }
++		std::map<std::string, ParamFunc> parameters() const override { return {}; }
++
++		void add_multimaterial(int index, const json &params, const Units &units, const io::ResourceIO &resources) override
++		{
++			if (size() != 2)
++				log_and_throw_error("SpectralLog2D requires a 2D mesh.");
++			params_.add_multimaterial(index, params, false, units.stress(), resources);
++		}
++
++		template <typename T>
++		T elastic_energy(const RowVectorNd &p, double t, int el_id, const DefGradMatrix<T> &F) const
++		{
++			double lambda, mu;
++			params_.lambda_mu(p, p, t, el_id, lambda, mu);
++			const T J = polyfem::utils::determinant(F);
++			if (J <= 0.0)
++				return T(std::numeric_limits<double>::infinity());
++			const T logJ = log(J);
++			const T a = F(0, 0) - F(1, 1), b = F(0, 1) + F(1, 0);
++			const T distortion = a * a + b * b;
++			const T u = distortion / (4.0 * J);
++			// The two log-eigenvalues of C are logJ +/- 2 asinh(sqrt(u)).
++			// Expand the square near equal stretches so its AD Hessian is regular at u=0.
++			T shape;
++			if (u < 1e-4)
++				shape = u * (1.0 + u * (-1.0 / 3.0 + u * (8.0 / 45.0 - u * (4.0 / 35.0))));
++			else
++			{
++				const T h = log(sqrt(u) + sqrt(1.0 + u));
++				shape = h * h;
++			}
++			return mu * (0.5 * distortion + J - 1.0 - logJ)
++				+ lambda * (0.25 * logJ * logJ + shape);
++		}
++
++	private:
++		LameParameters params_;
++	};
++} // namespace polyfem::assembler
+diff --git a/src/polyfem/varforms/VarFormFactory.cpp b/src/polyfem/varforms/VarFormFactory.cpp
+index 039d122..4b5f9a5 100644
+--- a/src/polyfem/varforms/VarFormFactory.cpp
++++ b/src/polyfem/varforms/VarFormFactory.cpp
+@@ -35,6 +35,7 @@ namespace polyfem::varform
+ 		{
+ 			return formulation == "SaintVenant"
+ 				   || formulation == "NeoHookean"
++				   || formulation == "SpectralLog2D"
+ 				   || formulation == "IsochoricNeoHookean"
+ 				   || formulation == "MooneyRivlin"
+ 				   || formulation == "MooneyRivlin3Param"

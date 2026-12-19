@@ -114,6 +114,7 @@ export function fixtures() {
   squeeze.velocities[2] = [0, -100];
   return [
     { name: 'default drop', scene: defaultScene() },
+    { name: 'spectral log impact', scene: impact({ logPenalty: 'trace-of-square' }) },
     {
       name: 'ground barrier',
       scene: impact(),

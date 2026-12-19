@@ -13,9 +13,10 @@ self.onmessage = async ({ data: scene }) => {
       case 'polyfem-compare': {
         const run = async (js, callback) => {
           const filename = js ? 'polyfem-js.mjs' : 'polyfem.mjs';
-          const url = new URL('../polyfem-engine/' + filename, self.location.href);
-          const { default: createPolyFEM } = await import(/* @vite-ignore */ url.href);
-          return simulatePolyfem(scene, callback, createPolyFEM);
+          // Version both halves of the module so a cached older engine cannot receive a new material.
+          const asset = (name) => new URL('../polyfem-engine/' + name + '?build=spectral-log-1', self.location.href).href;
+          const { default: createPolyFEM } = await import(/* @vite-ignore */ asset(filename));
+          return simulatePolyfem(scene, callback, options => createPolyFEM({ ...options, locateFile: asset }));
         };
         result = await run(scene.backend === 'polyfem-js', progress);
         if (scene.backend === 'polyfem-compare') result.parity = compareTraces(result, await run(true));

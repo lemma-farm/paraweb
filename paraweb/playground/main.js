@@ -300,6 +300,11 @@ function refresh() {
     $('param-' + name).value = scene.params[name];
   $('param-collision').checked = scene.params.collision;
   $('collision-parameters').hidden = !scene.params.collision;
+  const spectral = scene.params.logPenalty === 'trace-of-square';
+  $('log-penalty').value = spectral ? 'trace-of-square' : 'square-of-trace';
+  $('log-formula').textContent = spectral
+    ? 'λ/8 · tr((log C)²), where C = FᵀF'
+    : 'λ/8 · [tr(log C)]², where C = FᵀF';
   $('backend').value = scene.backend;
   const parity = result?.parity;
   $('parity-status').hidden = !parity;
@@ -656,6 +661,13 @@ for (const [name, label] of Object.entries(labels)) {
     persist();
   };
 }
+$('log-penalty').onchange = () => {
+  invalidate();
+  if ($('log-penalty').value === 'trace-of-square') scene.params.logPenalty = 'trace-of-square';
+  else delete scene.params.logPenalty;
+  refresh();
+  persist();
+};
 $('backend').onchange = () => {
   invalidate();
   scene.backend = $('backend').value;

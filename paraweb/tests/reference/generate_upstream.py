@@ -66,12 +66,22 @@ def record_alphas(folder, frames):
         frame["acceptedAlphas"] = alphas
 
 
-def generate(binary, workspace, target):
+def spectral_stretch():
+    scene = fixture(False)
+    scene.update(rest=[[0, 0], [1, 0], [0, 1]], initial=[[0, 0], [1.25, 0], [0, 0.8]],
+                 pinned=[0], velocities=[[0, 0]] * 3)
+    scene["params"].update(steps=5, gravity=0, collision=False, logPenalty="trace-of-square")
+    return scene
+
+
+def generate(binary, workspace, target, spectral=False):
     impact = fixture(True)
     impact["params"]["dt"] = 0.055
     impact["velocities"] = [[0, -4]] * 3
     scenes = [("clamped-triangle", fixture(False)), ("ground-impact", fixture(True)),
               ("ccd-ground-impact", impact), ("interior-pin-and-detached-island", disconnected_patch())]
+    if spectral:
+        scenes = [("spectral-area-preserving-stretch", spectral_stretch())]
     cases = []
     for name, scene in scenes:
         scene["backend"] = "polyfem"
@@ -91,7 +101,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / ".tools/polyfem-build/PolyFEM_bin")
     parser.add_argument("--keep-inputs", type=Path)
-    parser.add_argument("--output", type=Path, default=HERE / "polyfem-upstream.json")
+    parser.add_argument("--spectral", action="store_true", help="Generate the SpectralLog2D reference using a patched native binary")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
-        generate(args.binary.resolve(), (args.keep_inputs or Path(temporary)).resolve(), args.output)
+        target = args.output or HERE / ("polyfem-spectral.json" if args.spectral else "polyfem-upstream.json")
+        generate(args.binary.resolve(), (args.keep_inputs or Path(temporary)).resolve(), target, args.spectral)

@@ -117,6 +117,8 @@ function checkScene(scene) {
       throw new Error(`Invalid parameter ${name}.`);
     }
   }
+  if (scene.params.logPenalty !== undefined && scene.params.logPenalty !== 'trace-of-square')
+    throw new Error('Unknown logarithmic strain penalty.');
   if (typeof scene.params.collision !== 'boolean') throw new Error('Invalid collision setting.');
 }
 

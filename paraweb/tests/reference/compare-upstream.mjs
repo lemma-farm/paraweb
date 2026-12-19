@@ -19,9 +19,11 @@ const { values, positionals } = parseArgs({
 const dir = positionals[0]
   ? pathToFileURL(resolve(positionals[0]) + '/')
   : new URL('../../public/polyfem-engine/', import.meta.url);
-const reference = JSON.parse(
-  await readFile(new URL('polyfem-upstream.json', import.meta.url), 'utf8'),
-);
+const referenceCases = [];
+for (const name of ['polyfem-upstream.json', 'polyfem-spectral.json']) {
+  const { cases } = JSON.parse(await readFile(new URL(name, import.meta.url), 'utf8'));
+  referenceCases.push(...cases);
+}
 const wasmBytes = await readFile(new URL('polyfem.wasm', dir));
 const nativeWasm = globalThis.WebAssembly;
 
@@ -98,7 +100,7 @@ for (const [label, module, bytes] of [
     console.log(
       `${label}: ${script.size + (bytes?.length ?? 0)} bytes, imported in ${importMs.toFixed(1)} ms`,
     );
-    for (const [index, fixture] of reference.cases.entries()) {
+    for (const [index, fixture] of referenceCases.entries()) {
       const before = performance.now();
       const runResult = await run(factory, fixture, bytes);
       console.log(

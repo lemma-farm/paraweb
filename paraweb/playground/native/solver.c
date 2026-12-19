@@ -28,12 +28,12 @@ static double position[MAX_DOF], velocity[MAX_DOF], mass[MAX_VERTICES], predicti
 static double gradient[MAX_DOF], hessian[MAX_DOF][MAX_DOF], direction[MAX_DOF];
 static int ndof, nfree, nelements, ncandidates;
 static double dt, young, poisson, gravity, ground, dhat, kappa, tolerance, armijo, shrink;
-static int collision, max_newton, max_trials;
+static int collision, max_newton, max_trials, spectral_log;
 
 EXPORT("configure")
 int configure(int vertices, int nf, int ne, int nc, double h, double E, double nu, double grav,
               double ground_y, double dh, double stiffness, double tol, double decrease, double factor,
-              int contacts, int iterations, int trials) {
+              int contacts, int iterations, int trials, int trace_of_square) {
   if (vertices < 1 || vertices > MAX_VERTICES || nf < 0 || nf > 2 * vertices || ne < 1 ||
       ne > MAX_ELEMENTS || nc < 0 || nc > MAX_CANDIDATES)
     return 0;
@@ -52,6 +52,7 @@ int configure(int vertices, int nf, int ne, int nc, double h, double E, double n
   armijo = decrease;
   shrink = factor;
   collision = contacts;
+  spectral_log = trace_of_square;
   max_newton = iterations;
   max_trials = trials;
   return 1;
@@ -96,6 +97,21 @@ static Barrier barrier(double q, double h2, double stiffness) {
                    (stiffness / h2) * ipc_barrier_second(s)};
 }
 
+// h(u) = asinh(sqrt(u))². Use the same regular expansion as GenericElastic
+// at repeated principal stretches, and differentiate with respect to u.
+typedef struct { double value, first, second; } LogStretchShape;
+static LogStretchShape log_stretch_shape(double u) {
+  if (u < 1e-4) {
+    const double A = -1.0 / 3, B = 8.0 / 45, C = -4.0 / 35;
+    return (LogStretchShape){u * (1 + u * (A + u * (B + u * C))),
+                             1 + u * (2 * A + u * (3 * B + u * 4 * C)),
+                             2 * A + u * (6 * B + u * 12 * C)};
+  }
+  const double h = host_log(__builtin_sqrt(u) + __builtin_sqrt(1 + u));
+  const double d1 = h / __builtin_sqrt(u * (1 + u));
+  return (LogStretchShape){h * h, d1, (1 - (1 + 2 * u) * d1) / (2 * u * (1 + u))};
+}
+
 static double elastic_energy(const double *x, const Element *e, double mu, double lambda,
                              int derivatives) {
   double a = 0, b = 0, c = 0, d = 0;
@@ -112,23 +128,42 @@ static double elastic_energy(const double *x, const Element *e, double mu, doubl
     return __builtin_inf();
   double logJ = host_log(J), w = e->area * dt * dt;
   double shear = 0.5 * ((a - d) * (a - d) + (b + c) * (b + c));
-  double energy = w * (mu * (shear + (J - 1 - logJ)) + 0.5 * lambda * logJ * logJ);
+  const int spectral = spectral_log && lambda != 0;
+  const double volume_lambda = spectral ? lambda / 2 : lambda, u = shear / (2 * J);
+  const LogStretchShape shape = spectral ? log_stretch_shape(u) : (LogStretchShape){0};
+  double density = mu * (shear + (J - 1 - logJ)) + 0.5 * volume_lambda * logJ * logJ;
+  if (spectral) density += lambda * shape.value;
+  double energy = w * density;
   if (!derivatives)
     return energy;
-  double L = (lambda * logJ - mu) / J, L2 = (lambda + mu - lambda * logJ) / (J * J), dJ[6];
+  double L = (volume_lambda * logJ - mu) / J, L2 = (volume_lambda + mu - volume_lambda * logJ) / (J * J), dJ[6], du[6];
   for (int i = 0; i < 3; i++) {
     dJ[2 * i] = d * e->gx[i] - c * e->gy[i];
     dJ[2 * i + 1] = a * e->gy[i] - b * e->gx[i];
+    if (spectral) {
+      double sx = (a - d) * e->gx[i] + (b + c) * e->gy[i];
+      double sy = (b + c) * e->gx[i] - (a - d) * e->gy[i];
+      du[2 * i] = (0.5 * sx - u * dJ[2 * i]) / J;
+      du[2 * i + 1] = (0.5 * sy - u * dJ[2 * i + 1]) / J;
+    }
   }
   for (int r = 0; r < 6; r++) {
     int i = r / 2, y = r % 2;
     double Fgrad = y ? c * e->gx[i] + d * e->gy[i] : a * e->gx[i] + b * e->gy[i];
     gradient[dofs[r]] += w * (mu * Fgrad + L * dJ[r]);
+    if (spectral) gradient[dofs[r]] += w * lambda * shape.first * du[r];
     for (int s = 0; s < 6; s++) {
       int j = s / 2;
       double material = y == s % 2 ? mu * (e->gx[i] * e->gx[j] + e->gy[i] * e->gy[j])
                                    : L * (y ? -1 : 1) * cross(e->gx[i], e->gy[i], e->gx[j], e->gy[j]);
       hessian[dofs[r]][dofs[s]] += w * (material + L2 * dJ[r] * dJ[s]);
+      if (spectral) {
+        const int same_axis = y == s % 2;
+        double d2J = same_axis ? 0 : (y ? -1 : 1) * cross(e->gx[i], e->gy[i], e->gx[j], e->gy[j]);
+        double d2shear = same_axis ? e->gx[i] * e->gx[j] + e->gy[i] * e->gy[j] : -d2J;
+        double d2u = (0.5 * d2shear - u * d2J - du[r] * dJ[s] - du[s] * dJ[r]) / J;
+        hessian[dofs[r]][dofs[s]] += w * lambda * (shape.second * du[r] * du[s] + shape.first * d2u);
+      }
     }
   }
   return energy;

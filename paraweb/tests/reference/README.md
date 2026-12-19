@@ -27,3 +27,7 @@ Two additional cases exercise interactions between the mesh editor and the solve
 paraweb/polyfem-wasm/build.sh
 node --test paraweb/tests/reference/upstream.test.mjs
 ```
+
+## Spectral material
+
+`polyfem-spectral.json` records five native steps from a unit triangle initially stretched by factors 1.25 and 0.8, with its origin pinned. The native CLI used the same pinned revision plus `paraweb/polyfem-wasm/spectral-log.patch`. Regenerate with `generate_upstream.py --spectral --binary /path/to/patched/PolyFEM_bin` using the project Python. Both upstream comparison commands include this fixture. The material tests separately check the potential and first Newton direction against closed-form principal-stretch expressions.

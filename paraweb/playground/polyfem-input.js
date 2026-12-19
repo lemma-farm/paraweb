@@ -42,8 +42,9 @@ export function polyfemFiles(scene) {
     boundary.dirichlet_boundary=['fixed.txt'];
   }
   const mu = p.young/(2*(1+p.poisson)), lambda = 2*mu*p.poisson/(1-2*p.poisson);
+  const material = p.logPenalty === 'trace-of-square' ? 'SpectralLog2D' : 'NeoHookean';
   const config = {
-    geometry, space:{discr_order:1}, materials:{type:'NeoHookean',lambda,mu,rho:p.density},
+    geometry, space:{discr_order:1}, materials:{type:material,lambda,mu,rho:p.density},
     time:{dt:p.dt,time_steps:p.steps,integrator:'ImplicitEuler'},
     boundary_conditions:boundary,
     initial_conditions:{

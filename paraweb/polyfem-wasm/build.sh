@@ -34,6 +34,8 @@ prepare_checkout() {
 }
 prepare_checkout src https://github.com/polyfem/polyfem.git \
     76205bfd1247570abbb9e552347b8b44cc62b0b2 polyfem.patch
+prepare_checkout src https://github.com/polyfem/polyfem.git \
+    76205bfd1247570abbb9e552347b8b44cc62b0b2 spectral-log.patch
 prepare_checkout polysolve https://github.com/polyfem/polysolve.git \
     2c110641867c01de40418b56f2586f590c17c862 polysolve.patch
 cmake_args=()

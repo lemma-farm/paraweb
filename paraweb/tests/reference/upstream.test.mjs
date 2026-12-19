@@ -4,15 +4,17 @@ import test from 'node:test';
 import { simulatePolyfem } from '../../playground/polyfem.js';
 
 const engine = new URL('../../public/polyfem-engine/', import.meta.url);
-const reference = JSON.parse(
-  await readFile(new URL('./polyfem-upstream.json', import.meta.url), 'utf8'),
-);
+const referenceCases = [];
+for (const name of ['polyfem-upstream.json', 'polyfem-spectral.json']) {
+  const { cases } = JSON.parse(await readFile(new URL(name, import.meta.url), 'utf8'));
+  referenceCases.push(...cases);
+}
 const [{ default: createPolyFEM }, wasmBinary] = await Promise.all([
   import(new URL('polyfem.mjs', engine)),
   readFile(new URL('polyfem.wasm', engine)),
 ]);
 
-for (const fixture of reference.cases) {
+for (const fixture of referenceCases) {
   test(`upstream PolyFEM Wasm vs desktop CLI for ${fixture.id}`, async (t) => {
     const progress = [];
     const result = await simulatePolyfem(

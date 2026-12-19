@@ -9,6 +9,8 @@ const area2 = (x, a, b, c) =>
 
 function geometry(scene) {
   const { rest, initial, velocities, triangles, pinned } = scene;
+  if (scene.params.logPenalty !== undefined && scene.params.logPenalty !== 'trace-of-square')
+    throw new Error('Unknown logarithmic strain penalty.');
   const params = { armijo: 1e-4, shrink: 0.5, maxTrials: 40, ...scene.params };
   const n = rest.length;
   for (const array of [rest, initial, velocities]) {
@@ -152,6 +154,22 @@ function distance(x, p, a, b) {
   return { ex, ey, len, t, rx, ry, q: rx * rx + ry * ry };
 }
 
+// h(u) = asinh(sqrt(u))² and its first two derivatives. The series is
+// regular at equal principal stretches (u = 0), including rigid rotations.
+function logStretchShape(u) {
+  if (u < 1e-4) {
+    const A = -1 / 3, B = 8 / 45, C = -4 / 35;
+    return [
+      u * (1 + u * (A + u * (B + u * C))),
+      1 + u * (2 * A + u * (3 * B + u * 4 * C)),
+      2 * A + u * (6 * B + u * 12 * C),
+    ];
+  }
+  const h = Math.log(Math.sqrt(u) + Math.sqrt(1 + u));
+  const d1 = h / Math.sqrt(u * (1 + u));
+  return [h * h, d1, (1 - (1 + 2 * u) * d1) / (2 * u * (1 + u))];
+}
+
 // Backward Euler minimizes inertia + dt² (plane-strain neo-Hookean energy + contact).
 // g and H are the gradient and Hessian of this same scalar incremental potential.
 function evaluate(x, predicted, model, derivatives) {
@@ -190,16 +208,28 @@ function evaluate(x, predicted, model, derivatives) {
       w = area * p.dt * p.dt;
     // ||F||² - 2 det(F) = (a - d)² + (b + c)², including for large rotations.
     const shear = 0.5 * ((a - d) ** 2 + (b + c) ** 2);
-    energy += w * (mu * (shear + (J - 1 - logJ)) + 0.5 * lambda * logJ * logJ);
+    const spectral = p.logPenalty === 'trace-of-square' && lambda !== 0;
+    const volumeLambda = spectral ? lambda / 2 : lambda;
+    const u = shear / (2 * J);
+    const shape = spectral ? logStretchShape(u) : null;
+    let density = mu * (shear + (J - 1 - logJ)) + 0.5 * volumeLambda * logJ * logJ;
+    if (shape) density += lambda * shape[0];
+    energy += w * density;
     if (!g) continue;
-    const L = (lambda * logJ - mu) / J,
-      L2 = (lambda + mu - lambda * logJ) / (J * J);
-    const dJ = gx.flatMap((u, i) => [d * u - c * gy[i], a * gy[i] - b * u]);
+    const L = (volumeLambda * logJ - mu) / J,
+      L2 = (volumeLambda + mu - volumeLambda * logJ) / (J * J);
+    const dJ = gx.flatMap((v, i) => [d * v - c * gy[i], a * gy[i] - b * v]);
+    const du = shape ? dJ.map((dJr, r) => {
+      const i = r >> 1;
+      const dShear = r % 2 ? (b + c) * gx[i] - (a - d) * gy[i] : (a - d) * gx[i] + (b + c) * gy[i];
+      return (0.5 * dShear - u * dJr) / J;
+    }) : null;
     for (let r = 0; r < 6; r++) {
       const i = r >> 1,
         y = r % 2;
       const Fgrad = y ? c * gx[i] + d * gy[i] : a * gx[i] + b * gy[i];
       g[dofs[r]] += w * (mu * Fgrad + L * dJ[r]);
+      if (shape) g[dofs[r]] += w * lambda * shape[1] * du[r];
       for (let s = 0; s < 6; s++) {
         const j = s >> 1;
         const material =
@@ -207,6 +237,13 @@ function evaluate(x, predicted, model, derivatives) {
             ? mu * (gx[i] * gx[j] + gy[i] * gy[j])
             : L * (y ? -1 : 1) * cross(gx[i], gy[i], gx[j], gy[j]);
         H[dofs[r]][dofs[s]] += w * (material + L2 * dJ[r] * dJ[s]);
+        if (shape) {
+          const sameAxis = y === s % 2;
+          const d2J = sameAxis ? 0 : (y ? -1 : 1) * cross(gx[i], gy[i], gx[j], gy[j]);
+          const d2Shear = sameAxis ? gx[i] * gx[j] + gy[i] * gy[j] : -d2J;
+          const d2u = (0.5 * d2Shear - u * d2J - du[r] * dJ[s] - du[s] * dJ[r]) / J;
+          H[dofs[r]][dofs[s]] += w * lambda * (shape[2] * du[r] * du[s] + shape[1] * d2u);
+        }
       }
     }
   }
