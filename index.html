@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183f72" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="./assets/main-wKsSdYVL.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/main-BcvUs4KA.css">
+    <script type="module" crossorigin src="./assets/main-CTHyDv8-.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/main-BQCWicX2.css">
   </head>
   <body>
     <main>
@@ -50,6 +50,7 @@
               <button id="zoom-out" aria-label="Zoom out" title="Zoom out 2× around the center">−</button
               ><button id="fit">Fit</button
               ><button id="zoom-in" aria-label="Zoom in" title="Zoom in 2× around the center">+</button>
+              <button id="track-com" type="button" aria-pressed="false" title="Follow the mesh’s center of mass" hidden>Track CoM</button>
             </div>
           </div>
           <div class="inspector">
@@ -190,7 +191,10 @@
             <div id="log-formula" class="material-formula" aria-live="polite"></div>
             <small id="material-note" hidden></small>
             <div id="material-parameters" class="parameters"></div>
-            <div class="material-coefficients">
+            <label id="shear-parameter" class="stack" hidden>μ (shear modulus)
+              <input id="param-mu" type="number" step="any" required />
+            </label>
+            <div id="material-coefficients" class="material-coefficients">
               <div>μ = E / [2(1 + ν)] = <output id="mu-value"></output> (shear modulus)</div>
               <div id="lambda-row">λ = Eν / [(1 + ν)(1 − 2ν)] = <output id="lambda-value"></output> (first Lamé parameter)</div>
             </div>
