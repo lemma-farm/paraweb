@@ -243,6 +243,8 @@ function updateCoordinates() {
   $('y-label').textContent = 'Y ' + quantity;
 }
 function refresh() {
+  const statics = Boolean(scene.params.statics);
+  if (statics && mode === 'velocity') mode = 'force';
   const source = mode === 'source';
   $('canvas').classList.toggle('pannable', mode === 'replay');
   $('source-panel').hidden = !source;
@@ -254,7 +256,8 @@ function refresh() {
   }
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
-    b.disabled = b.dataset.mode === 'replay' && !result && !savedReplay;
+    b.disabled = (b.dataset.mode === 'velocity' && statics) ||
+      (b.dataset.mode === 'replay' && !result && !savedReplay);
   });
   document
     .querySelectorAll('[data-tool]')
@@ -309,8 +312,6 @@ function refresh() {
   if (mode === 'initial' && initialPin)
     hint = 'Click a vertex to pin or unpin it at its initial position.';
   if (mode === 'force' && scene.pinned.includes(selected)) hint = 'This vertex is pinned. Its force is stored and takes effect on motion when the pin is released.';
-  const statics = Boolean(scene.params.statics);
-  if (mode === 'velocity' && statics) hint += ' Velocities apply only in Dynamics.';
   $('hint').textContent = hint;
   $('statics').checked = statics;
   $('dynamics').checked = !statics;

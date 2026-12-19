@@ -159,6 +159,9 @@ summary:focus-visible {
 .modes button {
   border-color: transparent;
 }
+.modes [data-mode='velocity']:disabled {
+  background: #e5e9e7;
+}
 .modes button[aria-pressed='true'],
 .tool-row button[aria-pressed='true'] {
   color: white;
