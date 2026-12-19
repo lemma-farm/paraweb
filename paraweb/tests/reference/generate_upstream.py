@@ -81,6 +81,22 @@ def squared_strain_shear():
     return scene
 
 
+def balanced_scenes():
+    shear = squared_strain_shear()
+    shear["params"]["logPenalty"] = "balanced-squared-strain"
+    rotation = squared_strain_shear()
+    rotation["params"].update(logPenalty="balanced-squared-strain", steps=2)
+    rotation.update(initial=[[2, 1], [2, 2], [1, 1]], pinned=[])
+    return [("balanced-strain-shear", shear), ("balanced-rigid-rotation", rotation)]
+
+
+def negative_log_rest():
+    scene = squared_strain_shear()
+    scene["initial"] = scene["rest"]
+    scene["params"].update(logPenalty="squared-strain-neg-log", steps=2)
+    return scene
+
+
 def loaded_scenes():
     script = """import {loadedTriangle} from './tests/playground-backend-fixtures.mjs';
 console.log(JSON.stringify([loadedTriangle(true), loadedTriangle(false)]));"""
@@ -114,6 +130,10 @@ def generate(binary, workspace, target, material):
         scenes = [("spectral-area-preserving-stretch", spectral_stretch())]
     elif material == "squared-strain":
         scenes = [("squared-strain-shear", squared_strain_shear())]
+    elif material == "balanced":
+        scenes = balanced_scenes()
+    elif material == "negative-log":
+        scenes = [("negative-log-prestress", negative_log_rest())]
     elif material == "loads":
         scenes = loaded_scenes()
     cases = []
@@ -127,6 +147,16 @@ def generate(binary, workspace, target, material):
         record_alphas(folder, frames)
         if name == "interior-pin-and-detached-island":
             check_detached_motion(scene, frames)
+        if name == "negative-log-prestress":
+            assert frames[1]["positions"][2][1] > scene["initial"][2][1]
+        if name == "balanced-rigid-rotation":
+            for frame in frames[1:]:
+                np.testing.assert_allclose(frame["positions"], scene["initial"], atol=1e-12, rtol=0)
+                assert frame["acceptedAlphas"] == []
+        if name == "balanced-strain-shear":
+            free_x, free_y = frames[1]["positions"][2]
+            assert 0 < free_x < scene["initial"][2][0]
+            assert scene["initial"][2][1] < free_y < 1
         if name == "ccd-ground-impact":
             assert any(a < 1 for f in frames for a in f["acceptedAlphas"])
         cases.append({"id": name, "scene": scene, "frames": frames})
@@ -141,6 +171,8 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--spectral", action="store_const", dest="material", const="spectral")
     group.add_argument("--squared-strain", action="store_const", dest="material", const="squared-strain")
+    group.add_argument("--balanced", action="store_const", dest="material", const="balanced")
+    group.add_argument("--negative-log", action="store_const", dest="material", const="negative-log")
     group.add_argument("--loads", action="store_const", dest="material", const="loads")
     parser.set_defaults(material="upstream")
     parser.add_argument("--output", type=Path)

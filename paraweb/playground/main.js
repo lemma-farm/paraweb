@@ -42,6 +42,13 @@ const materialFormulas = {
   'square-of-trace': neoHookeanBase + ' + (λ/2)[log(det F)]²',
   'trace-of-square': neoHookeanBase + ' + (λ/8) tr([log(FᵀF)]²)',
   'squared-strain-log': 'W(F) = ‖FᵀF − I‖<sub>F</sub>² + μ log(det F)',
+  'squared-strain-neg-log': 'W(F) = ‖FᵀF − I‖<sub>F</sub>² − μ log(det F)',
+  'balanced-squared-strain': 'W(F) = ‖FᵀF − I‖<sub>F</sub>² + (μ/2)[tr(FᵀF) − 2 − 2 log(det F)]',
+};
+const materialNotes = {
+  'squared-strain-neg-log': 'The log barrier resists collapse. Stress at F = I is −μI.',
+  'balanced-squared-strain': 'Trace and log stresses cancel at every rigid rotation.',
+  'squared-strain-log': 'This saved scene uses the original positive log. Its energy decreases without bound as a triangle collapses.',
 };
 const hints = {
   rest: 'Drag a vertex to edit the rest mesh.',
@@ -60,6 +67,11 @@ const numeric = (n) =>
 const clamp = (n, low, high) =>
   Math.max(low, Math.min(high, Number.isInteger(n) ? n : low));
 const option = (text, value) => new Option(text, String(value));
+// Older links keep their original material until the user chooses a current one.
+const legacyMaterials = {
+  'trace-of-square': 'Spectral · saved scene',
+  'squared-strain-log': 'Squared strain + positive log · saved scene',
+};
 let scene,
   mode = 'rest',
   tool = 'move',
@@ -316,10 +328,22 @@ function refresh() {
   $('param-groundY').parentElement.hidden = !scene.params.collision;
   const { young, poisson, logPenalty = 'square-of-trace' } = scene.params;
   const mu = young / (2 * (1 + poisson));
-  $('log-penalty').value = logPenalty;
+  const materialSelect = $('log-penalty');
+  const savedOption = materialSelect.querySelector('option:disabled');
+  if (savedOption?.value !== logPenalty) {
+    savedOption?.remove();
+    if (legacyMaterials[logPenalty]) {
+      const legacy = option(legacyMaterials[logPenalty], logPenalty);
+      legacy.disabled = true;
+      materialSelect.append(legacy);
+    }
+  }
+  materialSelect.value = logPenalty;
   $('log-formula').innerHTML = materialFormulas[logPenalty];
+  $('material-note').textContent = materialNotes[logPenalty] ?? '';
+  $('material-note').hidden = !materialNotes[logPenalty];
   $('mu-value').value = numeric(mu);
-  $('lambda-row').hidden = logPenalty === 'squared-strain-log';
+  $('lambda-row').hidden = logPenalty !== 'square-of-trace' && logPenalty !== 'trace-of-square';
   $('lambda-value').value = numeric(2 * mu * poisson / (1 - 2 * poisson));
   $('backend').value = scene.backend;
   const parity = result?.parity;

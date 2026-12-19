@@ -113,7 +113,7 @@ export async function simulateWasm(scene, onProgress, wasmBytes) {
       p.collision !== false,
       p.maxNewton,
       p.maxTrials,
-      { 'trace-of-square': 1, 'squared-strain-log': 2 }[p.logPenalty] ?? 0,
+      { 'trace-of-square': 1, 'squared-strain-log': 2, 'balanced-squared-strain': 3, 'squared-strain-neg-log': 4 }[p.logPenalty] ?? 0,
       p.statics === true,
     )
   ) {

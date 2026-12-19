@@ -1,0 +1,147 @@
+{
+  "revision": "76205bfd1247570abbb9e552347b8b44cc62b0b2",
+  "cases": [
+    {
+      "id": "negative-log-prestress",
+      "scene": {
+        "backend": "polyfem",
+        "rest": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "initial": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "velocities": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "triangles": [
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "pinned": [
+          0,
+          1
+        ],
+        "params": {
+          "dt": 0.025,
+          "steps": 2,
+          "young": 2.6,
+          "poisson": 0.3,
+          "density": 1,
+          "gravity": 0,
+          "groundY": 0,
+          "dHat": 0.08,
+          "kappa": 200,
+          "collision": false,
+          "maxNewton": 50,
+          "tolerance": 1e-09,
+          "armijo": 0.0001,
+          "shrink": 0.5,
+          "maxTrials": 40,
+          "logPenalty": "squared-strain-neg-log"
+        }
+      },
+      "frames": [
+        {
+          "step": 0,
+          "time": 0.0,
+          "positions": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "acceptedAlphas": []
+        },
+        {
+          "step": 1,
+          "time": 0.025,
+          "positions": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0018438154378504
+            ]
+          ],
+          "acceptedAlphas": [
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "step": 2,
+          "time": 0.05,
+          "positions": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0054697109181532
+            ]
+          ],
+          "acceptedAlphas": [
+            1.0,
+            1.0
+          ]
+        }
+      ]
+    }
+  ]
+}

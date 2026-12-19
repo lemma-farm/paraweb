@@ -119,7 +119,7 @@ function checkScene(scene) {
       throw new Error(`Invalid parameter ${name}.`);
     }
   }
-  if (scene.params.logPenalty !== undefined && !['trace-of-square', 'squared-strain-log'].includes(scene.params.logPenalty))
+  if (scene.params.logPenalty !== undefined && !['trace-of-square', 'squared-strain-log', 'squared-strain-neg-log', 'balanced-squared-strain'].includes(scene.params.logPenalty))
     throw new Error('Unknown elastic material.');
   if (scene.params.statics !== undefined && typeof scene.params.statics !== 'boolean')
     throw new Error('Invalid simulation mode.');

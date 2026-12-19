@@ -168,6 +168,8 @@ export function fixtures() {
     ...contactFixtures(),
     { name: 'static loaded shear', scene: loadedTriangle(true) },
     { name: 'dynamic uniform nodal force and gravity', scene: loadedTriangle(false) },
+    { name: 'negative-log squared strain impact', scene: impact({ young: 2.6, logPenalty: 'squared-strain-neg-log' }) },
+    { name: 'balanced squared strain impact', scene: impact({ young: 2.6, logPenalty: 'balanced-squared-strain' }) },
     { name: 'squared strain impact', scene: impact({ young: 2.6, logPenalty: 'squared-strain-log' }) },
     { name: 'spectral log impact', scene: impact({ logPenalty: 'trace-of-square' }) },
     {

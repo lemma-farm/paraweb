@@ -51,7 +51,12 @@ export function polyfemFiles(scene) {
     boundary.nodal_neumann_boundary = ['loads.txt'];
   }
   const mu = p.young/(2*(1+p.poisson)), lambda = 2*mu*p.poisson/(1-2*p.poisson);
-  const material = { 'trace-of-square': 'SpectralLog2D', 'squared-strain-log': 'SquaredStrainLog2D' }[p.logPenalty] ?? 'NeoHookean';
+  const material = {
+    'trace-of-square': 'SpectralLog2D',
+    'squared-strain-log': 'SquaredStrainLog2D',
+    'squared-strain-neg-log': 'SquaredStrainNegLog2D',
+    'balanced-squared-strain': 'BalancedSquaredStrain2D',
+  }[p.logPenalty] ?? 'NeoHookean';
   const config = {
     geometry, space:{discr_order:1}, materials:{type:material,lambda,mu,rho:p.density},
     ...(p.statics ? {} : { time:{dt:p.dt,time_steps:p.steps,integrator:'ImplicitEuler'} }),

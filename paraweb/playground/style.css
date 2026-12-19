@@ -404,6 +404,7 @@ select {
 .simulation-mode label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
 .simulation-mode input { margin: 0; accent-color: var(--accent); }
 #static-note { display: block; color: #435e78; }
+#material-note { display: block; margin-top: 4px; color: #435e78; }
 .material-formula {
   padding: 8px 10px;
   background: #ecf3fa;

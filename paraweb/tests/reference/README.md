@@ -36,8 +36,14 @@ node --test paraweb/tests/reference/upstream.test.mjs
 
 `polyfem-squared-strain.json` records five native steps of a sheared, compressed unit triangle with two pinned vertices. Build the pinned desktop CLI with `paraweb/polyfem-wasm/squared-strain.patch`, then run `./.polyfem-env/bin/python paraweb/tests/reference/generate_upstream.py --squared-strain --binary /path/to/PolyFEM_bin` from the repository root. The analytic tests also check energy and Newton direction at identity, where the positive log-determinant term gives nonzero stress.
 
+`polyfem-negative-log.json` uses the standalone negative-log alternative, ‖FᵀF − I‖² − μ log(det F). An initially undeformed unit triangle with two pinned base vertices and no loads expands along its free altitude. Regenerate with `generate_upstream.py --negative-log --binary /path/to/PolyFEM_bin` using the pinned desktop CLI with the balanced squared-strain patch.
+
 ## Nodal forces and static equilibrium
 
 `polyfem-loads.json` includes a free triangle under gravity and uniform nodal forces in dynamics, and a supported triangle under tip loading in statics. The static reference contains the supplied first iterate and the native equilibrium from `solution.txt`. Its frame indices denote solve states. Both cases include the accepted native line-search lengths.
 
 Apply `paraweb/polyfem-wasm/static-trace.patch` to the pinned desktop source to initialize static Newton from the supplied displacement. Regenerate with `./.polyfem-env/bin/python paraweb/tests/reference/generate_upstream.py --loads --binary /path/to/PolyFEM_bin`. The analytic expectations for both cases and their replay checks are in `paraweb/tests/nodal-loads.test.mjs`.
+
+## Balanced squared strain
+
+`polyfem-balanced.json` records two desktop runs. A sheared and compressed triangle with its base fixed moves toward its rest shape. A translated triangle rotated by 90° has no pins, loads, or initial velocity and stays stationary without Newton updates. The generator checks both conditions. Use the same pinned revision and material patches as the full browser engine, then run `./.polyfem-env/bin/python paraweb/tests/reference/generate_upstream.py --balanced --binary /path/to/PolyFEM_bin`.

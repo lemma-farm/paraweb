@@ -128,3 +128,42 @@ test('ground and self-contact toggle their own barriers and continuous collision
   assert.ok(self > free && ground > free);
   assert.ok(Math.abs((self - free) + ground - both) < 1e-14);
 });
+
+test('balanced squared strain is stress free at rigid motions and differentiates shear and compression', async () => {
+  const { cases: [fixture] } = JSON.parse(await readFile(new URL('./reference/polyfem-squared-strain.json', import.meta.url)));
+  const scene = structuredClone(fixture.scene);
+  Object.assign(scene.params, { statics: true, logPenalty: 'balanced-squared-strain' });
+  for (const pose of [scene.rest, [[2, 1], [2, 2], [1, 1]]]) {
+    scene.initial = pose;
+    const js = simulate(scene);
+    assert.deepEqual(await simulateWasm(scene, undefined, bytes), js);
+    assert.equal(js.failure, null);
+    assert.equal(js.steps[0].residual, 0);
+    assert.deepEqual(js.steps[0].positions, pose);
+  }
+
+  // With the horizontal base pinned, F has columns (1,0) and (u,v).
+  scene.initial = fixture.scene.initial;
+  const [u, v] = scene.initial[2];
+  const strain = u * u + v * v - 1;
+  const mu = scene.params.young / (2 * (1 + scene.params.poisson));
+  for (const [material, traceCoefficient] of [['balanced-squared-strain', mu / 2], ['squared-strain-neg-log', 0]]) {
+    scene.params.logPenalty = material;
+    const density = 2*u*u + strain*strain + traceCoefficient*strain - mu*Math.log(v);
+    const gx = 4*u*(1 + strain) + 2*traceCoefficient*u;
+    const gy = 4*v*strain + 2*traceCoefficient*v - mu/v;
+    const xx = 4*(1 + strain) + 8*u*u + 2*traceCoefficient;
+    const yy = 4*strain + 8*v*v + 2*traceCoefficient + mu/(v*v);
+    const xy = 8*u*v;
+    const js = simulate(scene);
+    assert.deepEqual(await simulateWasm(scene, undefined, bytes), js);
+    assert.equal(js.failure, null);
+    const first = js.steps[0].iterations[0];
+    const [dx, dy] = first.direction[2];
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, a + ' vs ' + b);
+    near(first.energy, density / 2);
+    near(first.residual, Math.max(Math.abs(gx), Math.abs(gy)) / 2);
+    near(xx*dx + xy*dy, -gx);
+    near(xy*dx + yy*dy, -gy);
+  }
+});

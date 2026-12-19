@@ -20,7 +20,7 @@ const dir = positionals[0]
   ? pathToFileURL(resolve(positionals[0]) + '/')
   : new URL('../../public/polyfem-engine/', import.meta.url);
 const referenceCases = [];
-for (const name of ['polyfem-upstream.json', 'polyfem-spectral.json', 'polyfem-squared-strain.json', 'polyfem-loads.json']) {
+for (const name of ['polyfem-upstream.json', 'polyfem-spectral.json', 'polyfem-squared-strain.json', 'polyfem-loads.json', 'polyfem-balanced.json', 'polyfem-negative-log.json']) {
   const { cases } = JSON.parse(await readFile(new URL(name, import.meta.url), 'utf8'));
   referenceCases.push(...cases);
 }
@@ -45,14 +45,11 @@ async function run(factory, fixture, bytes) {
   );
   assert.equal(result.failure, null, JSON.stringify(result.failure));
   assert.equal(result.steps.length + 1, fixture.frames.length);
-  assert.ok(
-    events.some((e) => e.type === 'iteration'),
-    'missing upstream Newton trace',
-  );
-  assert.ok(
-    events.some((e) => e.type === 'trial'),
-    'missing upstream line-search trace',
-  );
+  const requiresNewton = fixture.frames.some((frame) => frame.acceptedAlphas.length);
+  for (const type of ['iteration', 'trial']) {
+    assert.equal(events.some((e) => e.type === type), requiresNewton,
+      `${fixture.id}: unexpected presence or absence of ${type} events`);
+  }
   assert.ok(
     events.some((e) => e.type === 'status'),
     'missing upstream terminal gradient',

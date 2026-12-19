@@ -1,0 +1,211 @@
+diff --git a/json-specs/elastic-material-parameters.json b/json-specs/elastic-material-parameters.json
+index 14eb52a..4da6213 100644
+--- a/json-specs/elastic-material-parameters.json
++++ b/json-specs/elastic-material-parameters.json
+@@ -13,6 +13,8 @@
+             "MooneyRivlin3ParamSymbolic",
+             "UnconstrainedOgden",
+             "IncompressibleOgden",
++            "BalancedSquaredStrain2D",
++            "SquaredStrainNegLog2D",
+             "ActiveFiber",
+             "HGOFiber",
+             "HGODispersion",
+@@ -807,5 +809,73 @@
+         "spec_file": "value1.json",
+         "default": 1,
+         "doc": "Power exponent applied to the AMIPS energy before weighting."
++    },
++    {
++        "pointer": "/",
++        "type": "object",
++        "type_name": "BalancedSquaredStrain2D",
++        "required": [
++            "type",
++            "E",
++            "nu"
++        ],
++        "optional": [
++            "id",
++            "rho",
++            "phi",
++            "psi"
++        ],
++        "doc": "Material Parameters including ID, Young's modulus ($E$), Poisson's ratio ($\\nu$), density ($\\rho$)"
++    },
++    {
++        "pointer": "/",
++        "type": "object",
++        "type_name": "BalancedSquaredStrain2D",
++        "required": [
++            "type",
++            "lambda",
++            "mu"
++        ],
++        "optional": [
++            "id",
++            "rho",
++            "phi",
++            "psi"
++        ],
++        "doc": "Material Parameters including ID, Lamé first ($\\lambda$), Lamé second ($\\mu$), density ($\\rho$)"
++    },
++    {
++        "pointer": "/",
++        "type": "object",
++        "type_name": "SquaredStrainNegLog2D",
++        "required": [
++            "type",
++            "E",
++            "nu"
++        ],
++        "optional": [
++            "id",
++            "rho",
++            "phi",
++            "psi"
++        ],
++        "doc": "Material Parameters including ID, Young's modulus ($E$), Poisson's ratio ($\\nu$), density ($\\rho$)"
++    },
++    {
++        "pointer": "/",
++        "type": "object",
++        "type_name": "SquaredStrainNegLog2D",
++        "required": [
++            "type",
++            "lambda",
++            "mu"
++        ],
++        "optional": [
++            "id",
++            "rho",
++            "phi",
++            "psi"
++        ],
++        "doc": "Material Parameters including ID, Lamé first ($\\lambda$), Lamé second ($\\mu$), density ($\\rho$)"
+     }
+ ]
+diff --git a/src/polyfem/assembler/AssemblerUtils.cpp b/src/polyfem/assembler/AssemblerUtils.cpp
+index 0e41848..c065ced 100644
+--- a/src/polyfem/assembler/AssemblerUtils.cpp
++++ b/src/polyfem/assembler/AssemblerUtils.cpp
+@@ -1,6 +1,7 @@
+ 
+ #include "AssemblerUtils.hpp"
+ 
++#include <polyfem/assembler/BalancedSquaredStrain2D.hpp>
+ #include <polyfem/assembler/Bilaplacian.hpp>
+ #include <polyfem/assembler/Helmholtz.hpp>
+ #include <polyfem/assembler/HookeLinearElasticity.hpp>
+@@ -103,6 +104,10 @@ namespace polyfem
+ 				return std::make_shared<UnconstrainedOgdenElasticity>();
+ 			else if (formulation == "IncompressibleOgden")
+ 				return std::make_shared<IncompressibleOgdenElasticity>();
++			else if (formulation == "BalancedSquaredStrain2D")
++				return std::make_shared<BalancedSquaredStrain2D>(BalancedSquaredStrain2D::LogTerm::Balanced);
++			else if (formulation == "SquaredStrainNegLog2D")
++				return std::make_shared<BalancedSquaredStrain2D>(BalancedSquaredStrain2D::LogTerm::Negative);
+ 			else if (formulation == "VolumePenalty")
+ 				return std::make_shared<VolumePenalty>();
+ 			else if (formulation == "InversionBarrier")
+@@ -283,6 +288,8 @@ namespace polyfem
+ 				"MooneyRivlin3ParamSymbolic",
+ 				"UnconstrainedOgden",
+ 				"IncompressibleOgden",
++				"BalancedSquaredStrain2D",
++				"SquaredStrainNegLog2D",
+ 				"IsochoricNeoHookean",
+ 				"HGOFiber",
+ 				"HGODispersion",
+diff --git a/src/polyfem/assembler/BalancedSquaredStrain2D.cpp b/src/polyfem/assembler/BalancedSquaredStrain2D.cpp
+new file mode 100644
+index 0000000..bda1be9
+--- /dev/null
++++ b/src/polyfem/assembler/BalancedSquaredStrain2D.cpp
+@@ -0,0 +1,8 @@
++#include "BalancedSquaredStrain2D.hpp"
++
++#include "GenericElastic.cpp"
++
++namespace polyfem::assembler
++{
++	template class GenericElastic<BalancedSquaredStrain2D>;
++} // namespace polyfem::assembler
+diff --git a/src/polyfem/assembler/BalancedSquaredStrain2D.hpp b/src/polyfem/assembler/BalancedSquaredStrain2D.hpp
+new file mode 100644
+index 0000000..ee1141c
+--- /dev/null
++++ b/src/polyfem/assembler/BalancedSquaredStrain2D.hpp
+@@ -0,0 +1,46 @@
++#pragma once
++
++#include <polyfem/assembler/GenericElastic.hpp>
++#include <polyfem/assembler/MatParams.hpp>
++
++namespace polyfem::assembler
++{
++	// The trace and log terms cancel to first order at every proper rotation.
++	class BalancedSquaredStrain2D : public GenericElastic<BalancedSquaredStrain2D>
++	{
++	public:
++		enum class LogTerm { Balanced, Negative };
++		explicit BalancedSquaredStrain2D(LogTerm term) : term_(term) {}
++		std::string name() const override { return term_ == LogTerm::Balanced ? "BalancedSquaredStrain2D" : "SquaredStrainNegLog2D"; }
++		bool allow_inversion() const override { return false; }
++		std::map<std::string, ParamFunc> parameters() const override { return {}; }
++
++		void add_multimaterial(int index, const json &params, const Units &units, const io::ResourceIO &resources) override
++		{
++			if (size() != 2)
++				log_and_throw_error("{} requires a 2D mesh.", name());
++			params_.add_multimaterial(index, params, false, units.stress(), resources);
++		}
++
++		template <typename T>
++		T elastic_energy(const RowVectorNd &p, double t, int el_id, const DefGradMatrix<T> &F) const
++		{
++			double lambda, mu;
++			params_.lambda_mu(p, p, t, el_id, lambda, mu);
++			const T J = polyfem::utils::determinant(F);
++			if (J <= 0.0)
++				return T(std::numeric_limits<double>::infinity());
++			const T xx = F(0, 0) * F(0, 0) + F(1, 0) * F(1, 0) - 1.0;
++			const T yy = F(0, 1) * F(0, 1) + F(1, 1) * F(1, 1) - 1.0;
++			const T xy = F(0, 0) * F(0, 1) + F(1, 0) * F(1, 1);
++			const T strain = xx * xx + yy * yy + 2.0 * xy * xy;
++			if (term_ == LogTerm::Negative)
++				return strain - mu * log(J);
++			return strain + (0.5 * mu) * (xx + yy - 2.0 * log(J));
++		}
++
++	private:
++		const LogTerm term_;
++		LameParameters params_;
++	};
++} // namespace polyfem::assembler
+diff --git a/src/polyfem/assembler/CMakeLists.txt b/src/polyfem/assembler/CMakeLists.txt
+index e34e524..496d41d 100644
+--- a/src/polyfem/assembler/CMakeLists.txt
++++ b/src/polyfem/assembler/CMakeLists.txt
+@@ -10,6 +10,8 @@ set(SOURCES
+ 	AssemblyValues.hpp
+ 	ActiveFiber.cpp
+ 	ActiveFiber.hpp
++	BalancedSquaredStrain2D.cpp
++	BalancedSquaredStrain2D.hpp
+ 	Bilaplacian.cpp
+ 	Bilaplacian.hpp
+ 	ElementAssemblyValues.cpp
+diff --git a/src/polyfem/varforms/VarFormFactory.cpp b/src/polyfem/varforms/VarFormFactory.cpp
+index da132e4..ed73444 100644
+--- a/src/polyfem/varforms/VarFormFactory.cpp
++++ b/src/polyfem/varforms/VarFormFactory.cpp
+@@ -44,6 +44,8 @@ namespace polyfem::varform
+ 				   || formulation == "MaterialSum"
+ 				   || formulation == "UnconstrainedOgden"
+ 				   || formulation == "IncompressibleOgden"
++				   || formulation == "BalancedSquaredStrain2D"
++				   || formulation == "SquaredStrainNegLog2D"
+ 				   || formulation == "VolumePenalty"
+ 				   || formulation == "InversionBarrier"
+ 				   || formulation == "HGOFiber"

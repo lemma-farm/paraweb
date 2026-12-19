@@ -9,7 +9,7 @@ const area2 = (x, a, b, c) =>
 
 function geometry(scene) {
   const { rest, initial, velocities, triangles, pinned } = scene;
-  if (scene.params.logPenalty !== undefined && !['trace-of-square', 'squared-strain-log'].includes(scene.params.logPenalty))
+  if (scene.params.logPenalty !== undefined && !['trace-of-square', 'squared-strain-log', 'balanced-squared-strain', 'squared-strain-neg-log'].includes(scene.params.logPenalty))
     throw new Error('Unknown elastic material.');
   const params = { armijo: 1e-4, shrink: 0.5, maxTrials: 40, ...scene.params };
   // Older scene links used one flag for both the ground and the mesh boundary.
@@ -184,9 +184,11 @@ function logStretchShape(u) {
 
 // Differentiate S = FᵀF − I along each nodal displacement. A symmetric
 // off-diagonal entry occurs twice in the Frobenius inner product.
-function squaredStrainEnergy(a, b, c, d, J, logJ, mu, w, gx, gy, dofs, g, H) {
+function squaredStrainEnergy(a, b, c, d, J, logJ, mu, logPenalty, w, gx, gy, dofs, g, H) {
   const xx = a * a + c * c - 1, xy = a * b + c * d, yy = b * b + d * d - 1;
-  const energy = w * (xx * xx + 2 * xy * xy + yy * yy + mu * logJ);
+  const traceWeight = logPenalty === 'balanced-squared-strain' ? mu / 2 : 0;
+  const logWeight = logPenalty === 'squared-strain-log' ? mu : -mu;
+  const energy = w * (xx * xx + 2 * xy * xy + yy * yy + traceWeight * (xx + yy) + logWeight * logJ);
   if (!g) return energy;
   const strain = [], logDet = [];
   for (let r = 0; r < 6; r++) {
@@ -195,7 +197,7 @@ function squaredStrainEnergy(a, b, c, d, J, logJ, mu, w, gx, gy, dofs, g, H) {
     const dxx = 2 * fx * x, dxy = fx * y + fy * x, dyy = 2 * fy * y;
     strain.push([dxx, dxy, dyy]);
     logDet.push((r % 2 ? a * y - b * x : d * x - c * y) / J);
-    g[dofs[r]] += w * (2 * (xx * dxx + 2 * xy * dxy + yy * dyy) + mu * logDet[r]);
+    g[dofs[r]] += w * (2 * (xx * dxx + 2 * xy * dxy + yy * dyy) + traceWeight * (dxx + dyy) + logWeight * logDet[r]);
   }
   for (let r = 0; r < 6; r++) {
     const i = r >> 1, [rx, rxy, ry] = strain[r];
@@ -205,7 +207,8 @@ function squaredStrainEnergy(a, b, c, d, J, logJ, mu, w, gx, gy, dofs, g, H) {
         ? gx[i] * (xx * gx[j] + xy * gy[j]) + gy[i] * (xy * gx[j] + yy * gy[j]) : 0;
       // d² log(det F)[A,B] = −tr(F⁻¹ A F⁻¹ B).
       const logH = -logDet[2 * i + s % 2] * logDet[2 * j + r % 2];
-      H[dofs[r]][dofs[s]] += w * (2 * (rx * sx + 2 * rxy * sxy + ry * sy) + 4 * curvature + mu * logH);
+      const traceH = r % 2 === s % 2 ? 2 * (gx[i] * gx[j] + gy[i] * gy[j]) : 0;
+      H[dofs[r]][dofs[s]] += w * (2 * (rx * sx + 2 * rxy * sxy + ry * sy) + 4 * curvature + traceWeight * traceH + logWeight * logH);
     }
   }
   return energy;
@@ -250,8 +253,8 @@ function evaluate(x, predicted, model, derivatives) {
     if (!(J > 0)) return { energy: Infinity };
     const logJ = Math.log(J),
       w = p.statics ? area : area * p.dt * p.dt;
-    if (p.logPenalty === 'squared-strain-log') {
-      energy += squaredStrainEnergy(a, b, c, d, J, logJ, mu, w, gx, gy, dofs, g, H);
+    if (p.logPenalty && p.logPenalty !== 'trace-of-square') {
+      energy += squaredStrainEnergy(a, b, c, d, J, logJ, mu, p.logPenalty, w, gx, gy, dofs, g, H);
       continue;
     }
     // ||F||² - 2 det(F) = (a - d)² + (b + c)², including for large rotations.

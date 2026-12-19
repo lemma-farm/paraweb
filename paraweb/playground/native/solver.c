@@ -30,7 +30,7 @@ static double gradient[MAX_DOF], hessian[MAX_DOF][MAX_DOF], direction[MAX_DOF];
 static int ndof, nfree, nelements, ncandidates;
 static double dt, young, poisson, gravity, ground, dhat, kappa, tolerance, armijo, shrink;
 static int ground_collision, max_newton, max_trials, material_mode, statics;
-enum { NEO_HOOKEAN, SPECTRAL_LOG, SQUARED_STRAIN_LOG };
+enum { NEO_HOOKEAN, SPECTRAL_LOG, SQUARED_STRAIN_LOG, BALANCED_SQUARED_STRAIN, SQUARED_STRAIN_NEG_LOG };
 
 EXPORT("configure")
 int configure(int vertices, int nf, int ne, int nc, double h, double E, double nu, double grav,
@@ -117,11 +117,13 @@ static LogStretchShape log_stretch_shape(double u) {
   return (LogStretchShape){h * h, d1, (1 - (1 + 2 * u) * d1) / (2 * u * (1 + u))};
 }
 
-// Assemble derivatives of ||S||² + μ log(det F), S = FᵀF − I.
+// Assemble squared strain with the selected trace and log-determinant coefficients.
 static double squared_strain_energy(double a, double b, double c, double d, double J,
                                     double logJ, double mu, double w, const Element *e, int derivatives) {
   const double xx = a * a + c * c - 1, xy = a * b + c * d, yy = b * b + d * d - 1;
-  const double energy = w * (xx * xx + 2 * xy * xy + yy * yy + mu * logJ);
+  const double trace_weight = material_mode == BALANCED_SQUARED_STRAIN ? mu / 2 : 0;
+  const double log_weight = material_mode == SQUARED_STRAIN_LOG ? mu : -mu;
+  const double energy = w * (xx * xx + 2 * xy * xy + yy * yy + trace_weight * (xx + yy) + log_weight * logJ);
   if (!derivatives) return energy;
   double strain[6][3], log_det[6];
   for (int r = 0; r < 6; r++) {
@@ -133,7 +135,7 @@ static double squared_strain_energy(double a, double b, double c, double d, doub
     strain[r][1] = dxy;
     strain[r][2] = dyy;
     log_det[r] = (r % 2 ? a * y - b * x : d * x - c * y) / J;
-    gradient[e->dofs[r]] += w * (2 * (xx * dxx + 2 * xy * dxy + yy * dyy) + mu * log_det[r]);
+    gradient[e->dofs[r]] += w * (2 * (xx * dxx + 2 * xy * dxy + yy * dyy) + trace_weight * (dxx + dyy) + log_weight * log_det[r]);
   }
   for (int r = 0; r < 6; r++) {
     const int i = r / 2;
@@ -144,8 +146,9 @@ static double squared_strain_energy(double a, double b, double c, double d, doub
       const double curvature = (r % 2 == s % 2)
         ? e->gx[i] * (xx * e->gx[j] + xy * e->gy[j]) + e->gy[i] * (xy * e->gx[j] + yy * e->gy[j]) : 0;
       const double log_h = -log_det[2 * i + s % 2] * log_det[2 * j + r % 2];
+      const double trace_h = r % 2 == s % 2 ? 2 * (e->gx[i] * e->gx[j] + e->gy[i] * e->gy[j]) : 0;
       hessian[e->dofs[r]][e->dofs[s]] += w *
-        (2 * (dr[0] * ds[0] + 2 * dr[1] * ds[1] + dr[2] * ds[2]) + 4 * curvature + mu * log_h);
+        (2 * (dr[0] * ds[0] + 2 * dr[1] * ds[1] + dr[2] * ds[2]) + 4 * curvature + trace_weight * trace_h + log_weight * log_h);
     }
   }
   return energy;
@@ -166,7 +169,7 @@ static double elastic_energy(const double *x, const Element *e, double mu, doubl
   if (!(J > 0))
     return __builtin_inf();
   double logJ = host_log(J), w = statics ? e->area : e->area * dt * dt;
-  if (material_mode == SQUARED_STRAIN_LOG)
+  if (material_mode == SQUARED_STRAIN_LOG || material_mode == BALANCED_SQUARED_STRAIN || material_mode == SQUARED_STRAIN_NEG_LOG)
     return squared_strain_energy(a, b, c, d, J, logJ, mu, w, e, derivatives);
   double shear = 0.5 * ((a - d) * (a - d) + (b + c) * (b + c));
   const int spectral = material_mode == SPECTRAL_LOG && lambda != 0;
