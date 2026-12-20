@@ -20,7 +20,11 @@ import {
 } from './packed-state.js';
 import { startSimulation } from './run.js';
 
+import { playgroundVersion } from './release.js';
+
 const $ = (id) => document.getElementById(id);
+$('release').textContent = playgroundVersion;
+document.title = 'IPC playground ' + playgroundVersion + ' · ParaWeb';
 const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay'];
 const tools = ['move', 'add', 'face', 'remove-element'];
 const labels = {

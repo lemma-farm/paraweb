@@ -10,7 +10,7 @@ In the menu bar, choose **Solve equilibrium** for statics or **Run simulation** 
 
 In **Physics → Elastic energy**, the default is PolyFEM’s neo-Hookean material. **Squared strain − log determinant** uses W(F) = ‖FᵀF − I‖²_F − μ log(det F) for det F > 0. It resists collapse and favors expansion at rest. **Squared strain + trace − log determinant** adds (μ/2)[tr(FᵀF) − 2], giving a zero-energy, stress-free minimum at every rotation. Both squared-strain models use one editable coefficient, μ (shear modulus). For neo-Hookean elasticity the panel shows E (Young’s modulus), ν (Poisson’s ratio), and the corresponding Lamé coefficients μ and λ. Scene links save the material choice. The **C/C++ source** link opens the GitHub guide explaining the added materials.
 
-The [v1 playground](https://lemma-farm.github.io/paraweb/v1/) and its [tagged source](https://github.com/lemma-farm/paraweb/tree/v1) preserve the release with center-of-mass replay tracking. Use the main playground for new experiments.
+The [playground homepage](https://lemma-farm.github.io/paraweb/) opens the current release, now [v1](https://lemma-farm.github.io/paraweb/v1/). Copied links include the release in both the path and the scene fragment, for example `/paraweb/v1/#scene=v1.…`. This opens the same solver when the homepage advances to a later release. Changes that preserve the saved scene format update v1 in place. A change to how scenes are saved or read starts v2.
 
 The browser also offers a JavaScript build from the same upstream C++ objects and two smaller 2D implementations. Each pair has a comparison mode that checks the complete trace and reports the first differing field. The mesh editor supports 24 nodes, 40 triangles and 120 physical time steps.
 

@@ -18,9 +18,9 @@ test('force arrows stay on their vertices across renumbering and shared links', 
   assert.deepEqual(scene.forces[added - 1], [Math.PI, -0.5]);
   assert.deepEqual(Object.keys(scene.dragData.force), ['1']);
   const hash = encodeState(scene, view);
-  assert.match(hash, /^#scene=/);
+  assert.match(hash, /^#scene=v1\./);
   const restored = readState(hash);
   assert.deepEqual(restored.scene, scene);
   assert.equal(restored.view.mode, 'force');
-  assert.match(encodeState(defaultScene(), { ...view, mode: 'rest' }), /^#scene=/);
+  assert.match(encodeState(defaultScene(), { ...view, mode: 'rest' }), /^#scene=v1\./);
 });

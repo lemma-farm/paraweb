@@ -1,7 +1,9 @@
 import { deflateSync, inflateSync } from 'fflate';
 import { maxDrawnSpeed, maxVelocityComponent } from './velocity-arrows.js';
 
-export const scenePrefix = '#scene=';
+import { playgroundVersion } from './release.js';
+
+export const scenePrefix = '#scene=' + playgroundVersion + '.';
 const modes = ['initial', 'velocity', 'force'];
 const maxBytes = 32768;
 const maxCoordinate = 1e5;

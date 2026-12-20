@@ -8,4 +8,9 @@ To share an experiment, edit the scene, run a backend, select the desired time s
 
 ## Playground versions
 
-Archive a playground version only when the user explicitly requests it. Keep the active editor, scene codec and solvers on the current format. When these change, update the documented example links and tests in the same change. The requested v1 snapshot is the Git tag `v1` and the published directory `/paraweb/v1/`. When deploying to Pages or Harvest with rsync, pass `--exclude=/v1/` so ordinary updates preserve that directory.
+**Does this change how scenes are saved or read?**
+
+- **No.** Stay on the current major version (now `v1`). Publish the update in its existing directory, `/paraweb/v1/`. UI, visualization and solver changes can ship there when they preserve the stored format and the meaning of its fields.
+- **Yes.** Advance to the next major version (`v1` → `v2`). This includes changing the encoding, stored fields, or defaults used to reconstruct omitted fields. Leave the last build of the previous version at its own URL with its solver assets.
+
+Set the active version in `paraweb/playground/release.js` and keep previously published majors in `publishedVersions`. The unversioned playground entry opens the active version; a versioned scene fragment selects its published major. Copy scene links from the version directory and include the major in the fragment (for example `/paraweb/v1/#scene=v1.…`). Update the documented examples and test both a copied link and the homepage redirect. When deploying, sync the active version directory and the landing pages; protect earlier major directories from overwrite or deletion.

@@ -27,7 +27,7 @@ test('hex scene preserves quantized drag vectors, typed coordinates, scale and r
   assert.deepEqual(scene.initial[0], [-0.1234, 0.5678]);
   setVelocityMultiplier(scene, 4);
   const link = encodeState(scene, view);
-  assert.match(link, /^#scene=[a-f0-9]+$/);
+  assert.match(link, /^#scene=v1\.[a-f0-9]+$/);
   assert.deepEqual(readState(link), { scene, view });
   assert.deepEqual(scene.initial[2], [Math.PI, 0.9876543219876543]);
   clearDragVector(scene, 'velocity', 1);
@@ -49,7 +49,7 @@ test('invalid range change is atomic and corrupt payloads report an error', () =
   const before = structuredClone(scene);
   assert.throws(() => setVelocityMultiplier(scene, 4096));
   assert.deepEqual(scene, before);
-  assert.ok(readState('#scene=01ffffee').warning);
+  assert.ok(readState('#scene=v1.01ffffee').warning);
 });
 
 test('full-length velocity has the same maximum speed at any heading, on the wire and in the solver', () => {
@@ -74,6 +74,8 @@ test('independent ground and self-contact flags survive shared links', () => {
 });
 
 test('retired links do not load as current scenes', () => {
+  assert.match(readState('#scene=0002007b7d').warning, /Unrecognized scene link/);
+  assert.match(readState('#scene=v2.0002007b7d').warning, /Unrecognized scene link/);
   for (const prefix of ['ipc1', 'ipc2', 'ipc3', 'ipc4']) {
     const restored = readState('#' + prefix + '=0002007b7d');
     assert.match(restored.warning, /Unrecognized scene link/);
@@ -85,7 +87,7 @@ test('unsupported header fields and vector tags report invalid scene data', () =
   const raw = header => Buffer.from(JSON.stringify(header));
   function link(header, tail = []) {
     const bytes = raw(header);
-    return '#scene=' + Buffer.concat([Buffer.from([0, bytes.length, 0]), bytes, Buffer.from(tail)]).toString('hex');
+    return '#scene=v1.' + Buffer.concat([Buffer.from([0, bytes.length, 0]), bytes, Buffer.from(tail)]).toString('hex');
   }
   assert.match(readState(link({s: 4})).warning, /header/);
   assert.match(readState(link({}, [128, 1, 0])).warning, /packed node vector/);

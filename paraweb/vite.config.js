@@ -1,24 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-
-const page = path => fileURLToPath(new URL(path, import.meta.url));
-const root = page('./index.html');
-const playground = page('./playground/index.html');
+import { playgroundRelease } from './playground/release-site.js';
 
 export default defineConfig({
-  plugins: [{
-    name: 'playground-homepage',
-    transformIndexHtml: {
-      order: 'pre',
-      handler(html, context) {
-        if (context.filename !== root) return html;
-        return readFileSync(playground, 'utf8').replace('src="./main.js"', 'src="./playground/main.js"');
-      },
-    },
-  }],
+  plugins: [playgroundRelease({ homepage: true })],
   build: {
-    rollupOptions: { input: { index: root, playground } },
+    rollupOptions: { input: fileURLToPath(new URL('./playground/index.html', import.meta.url)) },
     license: { fileName: 'third-party-notices.txt' },
   },
 });
