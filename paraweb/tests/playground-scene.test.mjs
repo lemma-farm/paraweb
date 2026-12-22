@@ -53,6 +53,15 @@ test('the ground affects the motion only when collision is enabled', () => {
   assert.ok(lowest(false) < scene.params.groundY);
 });
 
+test('v1 links can select the final step of a 1,000-step run', () => {
+  const { scene, view } = readState('');
+  scene.params.steps = 1000;
+  Object.assign(view, { mode: 'replay', step: 1000 });
+  assert.deepEqual(readState(encodeState(scene, view)), { scene, view });
+  scene.params.steps = 1001;
+  assert.throws(() => encodeState(scene, view), /Invalid parameter steps/);
+});
+
 test('editor links use unit density and ground at zero', () => {
   const { scene, view } = readState('');
   assert.equal(scene.params.groundY, 0);

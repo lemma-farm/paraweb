@@ -5,7 +5,7 @@ const backends = ['polyfem', 'polyfem-js', 'polyfem-compare', 'wasm', 'js', 'com
 const modes = ['rest', 'initial', 'velocity', 'force', 'settings', 'replay'];
 export const paramLimits = {
   dt: [0.0001, 0.2],
-  steps: [1, 120],
+  steps: [1, 1000],
   young: [0.01, 100000],
   poisson: [0, 0.49],
   gravity: [0, 100],

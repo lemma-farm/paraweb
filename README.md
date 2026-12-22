@@ -12,7 +12,7 @@ In **Physics → Elastic energy**, the default is PolyFEM’s neo-Hookean materi
 
 The [playground homepage](https://lemma-farm.github.io/paraweb/) opens the current release, now [v1](https://lemma-farm.github.io/paraweb/v1/). Copied links include the release in both the path and the scene fragment, for example `/paraweb/v1/#scene=v1.…`. This opens the same solver when the homepage advances to a later release. Changes that preserve the saved scene format update v1 in place. A change to how scenes are saved or read starts v2.
 
-The browser also offers a JavaScript build from the same upstream C++ objects and two smaller 2D implementations. Each pair has a comparison mode that checks the complete trace and reports the first differing field. The mesh editor supports 24 nodes, 40 triangles and 120 physical time steps.
+The browser also offers a JavaScript build from the same upstream C++ objects and two smaller 2D implementations. Each pair has a comparison mode that checks the complete trace and reports the first differing field. The mesh editor supports 24 nodes, 40 triangles and 1,000 physical time steps.
 
 The published engines live under `paraweb/public/polyfem-engine/`. To rebuild the upstream WebAssembly and JavaScript engines from the pinned sources, run the following from the repository root.
 
