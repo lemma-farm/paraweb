@@ -16,9 +16,9 @@ fi
 source "$sdk/emsdk_env.sh" >/dev/null
 # Use separate checkouts so the native build and shared CPM cache stay pristine.
 prepare_checkout() {
-    local name=$1 repository=$2 revision=$3 patch
+    local name=$1 repository=$2 revision=$3
     shift 3
-    local final_patch="${@: -1}"
+    local patches=("$@") i
     local source="$work/$name"
     if [[ ! -d "$source/.git" ]]; then
         git init -q "$source"
@@ -31,13 +31,13 @@ prepare_checkout() {
     fi
     # Repeated builds reuse already-patched sources and compiled objects.
     # A later patch may extend a hunk from its prerequisite.
-    if git -C "$source" apply --reverse --check "$here/$final_patch" 2>/dev/null; then
-        return
-    fi
-    for patch in "$@"; do
-        if ! git -C "$source" apply --reverse --check "$here/$patch" 2>/dev/null; then
-            git -C "$source" apply "$here/$patch"
+    for ((i=${#patches[@]}-1; i>=0; i--)); do
+        if git -C "$source" apply --reverse --check "$here/${patches[i]}" 2>/dev/null; then
+            break
         fi
+    done
+    for ((i++; i<${#patches[@]}; i++)); do
+        git -C "$source" apply "$here/${patches[i]}"
     done
 }
 prepare_checkout src https://github.com/polyfem/polyfem.git \
@@ -49,7 +49,7 @@ prepare_checkout src https://github.com/polyfem/polyfem.git \
 prepare_checkout src https://github.com/polyfem/polyfem.git \
     76205bfd1247570abbb9e552347b8b44cc62b0b2 static-trace.patch
 prepare_checkout polysolve https://github.com/polyfem/polysolve.git \
-    2c110641867c01de40418b56f2586f590c17c862 polysolve.patch armijo-refinement.patch
+    2c110641867c01de40418b56f2586f590c17c862 polysolve.patch armijo-refinement.patch armijo-preflight-bracket.patch
 cmake_args=()
 for backend in MPI ACCELERATE CHOLMOD UMFPACK SUPERLU SPQR MKL CUSOLVER PARDISO HYPRE AMGCL SPECTRA; do
     cmake_args+=("-DPOLYSOLVE_WITH_${backend}=OFF")

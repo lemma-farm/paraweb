@@ -502,7 +502,9 @@ function solveStep(previous, velocity, model) {
       const baseline = tryStep(alpha, -1);
       trials.push(baseline);
       if (!baseline.accepted) {
-        upper = baseline.energy !== null ? alpha : null;
+        // An invalid endpoint still bounds the interval; each interior probe
+        // checks its own path from the current Newton iterate.
+        upper = alpha;
         continue;
       }
       const best = p.refineLineSearch === true ? refineStep(trials, baseline, upper, energy, tryStep) : baseline;

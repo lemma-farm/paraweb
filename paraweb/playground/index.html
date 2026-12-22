@@ -254,7 +254,7 @@
               <input id="param-refineLineSearch" type="checkbox" aria-describedby="refinement-note" />
               1D minimization
             </label>
-            <small id="refinement-note">After Armijo accepts, sample nearby step lengths and follow decreasing energy within the feasible search interval.</small>
+            <small id="refinement-note">After Armijo accepts, probe shorter and longer steps where the search bounds allow. Keep the lowest-energy step that passes Armijo.</small>
           </section>
         </section>
         <div class="run-feedback">

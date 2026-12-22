@@ -14,7 +14,7 @@ self.onmessage = async ({ data: scene }) => {
         const run = async (js, callback) => {
           const filename = js ? 'polyfem-js.mjs' : 'polyfem.mjs';
           // Load the module and its binary from the same build.
-          const asset = (name) => new URL('../polyfem-engine/' + name + '?build=armijo-refinement-1', self.location.href).href;
+          const asset = (name) => new URL('../polyfem-engine/' + name + '?build=armijo-preflight-2', self.location.href).href;
           const { default: createPolyFEM } = await import(/* @vite-ignore */ asset(filename));
           return simulatePolyfem(scene, callback, options => createPolyFEM({ ...options, locateFile: asset }));
         };

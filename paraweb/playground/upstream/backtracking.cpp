@@ -52,7 +52,7 @@ extern "C" double polysolve_backtrack(const double *x, const double *direction, 
             if (baseline.armijo_ok) return step_size;
             if (refine) {
                 history[count++] = baseline;
-                upper = __builtin_isfinite(baseline.energy) ? step_size : 0;
+                upper = step_size; // Every interior sample independently calls trial_valid.
             }
             continue;
         }

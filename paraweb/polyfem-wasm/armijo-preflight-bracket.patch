@@ -1,0 +1,129 @@
+diff --git a/src/polysolve/nonlinear/line_search/Backtracking.cpp b/src/polysolve/nonlinear/line_search/Backtracking.cpp
+index 004dadd..809aa6f 100644
+--- a/src/polysolve/nonlinear/line_search/Backtracking.cpp
++++ b/src/polysolve/nonlinear/line_search/Backtracking.cpp
+@@ -32,7 +32,7 @@ namespace polysolve::nonlinear::line_search
+             playground_trial(alpha, false, reason, energy);
+             if (refine_step)
+             {
+-                upper = std::isfinite(energy) ? alpha : 0.0;
++                upper = alpha;
+                 samples.push_back({alpha, energy, false, reason});
+             }
+         };
+@@ -90,9 +90,45 @@ namespace polysolve::nonlinear::line_search
+     double Backtracking::refine_accepted_step(
+         const TVector &x, const TVector &delta_x, Problem &objFunc, const bool use_grad_norm,
+         const double old_energy, const TVector &old_grad, const double alpha,
+-        const double energy, const double upper, std::vector<Sample> &samples)
++        const double energy, double upper, std::vector<Sample> &samples)
+     {
+-        const double bound = upper > 0 ? upper : alpha;
++        double bound = upper > 0 ? upper : alpha;
++        if (upper == 0 && preflight_rejection > alpha)
++        {
++            // The upstream preflight already evaluated this endpoint. Keep it
++            // as a rejected bracket, never as an Armijo-eligible sample.
++            upper = preflight_rejection;
++            samples.push_back({upper, NAN, false, "invalid or nonfinite"});
++            const TVector target = x + upper * delta_x;
++            if (target.allFinite())
++            {
++                // The original broadphase covers only the accepted step. Extend
++                // its swept candidates and certify the longer path before using
++                // any part of it. Keep the original step if extension fails.
++                objFunc.line_search_end();
++                try
++                {
++                    objFunc.line_search_begin(x, target);
++                    const double fraction = objFunc.max_step_size(x, target);
++                    if (fraction > 0 && fraction <= 1)
++                    {
++                        const double rounded = upper * fraction;
++                        const double safe = std::fma(upper, fraction, -rounded) < 0
++                            ? std::nextafter(rounded, 0.0) : rounded;
++                        bound = std::max(alpha, safe);
++                    }
++                }
++                catch (const std::runtime_error &)
++                {
++                    bound = alpha;
++                }
++                if (bound == alpha)
++                {
++                    objFunc.line_search_end();
++                    objFunc.line_search_begin(x, x + alpha * delta_x);
++                }
++            }
++        }
+         // The known base point is a neighbor for choosing a direction, never a step.
+         samples.push_back({0, old_energy, false, ""});
+         const size_t initial = samples.size();
+@@ -135,8 +171,9 @@ namespace polysolve::nonlinear::line_search
+         if (alpha * 0.5 > current_min_step_size())
+             probe(alpha * 0.5, "refinement lower");
+         const double middle = alpha + (upper - alpha) * 0.5;
+-        if (alpha < middle && middle < upper)
+-            probe(middle, "refinement upper");
++        const double right_probe = std::min(middle, bound);
++        if (alpha < right_probe && right_probe < upper)
++            probe(right_probe, "refinement upper");
+
+         // Extend the interval between the winner and its better adjacent sample
+         // by one interval width past the winner. Continue only while descending.
+@@ -160,7 +197,11 @@ namespace polysolve::nonlinear::line_search
+             neighbor = right;
+         if (neighbor != none)
+         {
+-            const double delta = center - samples[neighbor].alpha;
++            // Clipping the right probe at CCD can put it arbitrarily close
++            // to alpha. Use the planned spacing when walking to the left.
++            const double neighbor_alpha = samples[neighbor].alpha == right_probe && right_probe < middle
++                ? middle : samples[neighbor].alpha;
++            const double delta = center - neighbor_alpha;
+             while (true)
+             {
+                 const double next = std::clamp(samples[best].alpha + delta, 0.0, bound);
+diff --git a/src/polysolve/nonlinear/line_search/LineSearch.cpp b/src/polysolve/nonlinear/line_search/LineSearch.cpp
+index 520762a..7a35166 100644
+--- a/src/polysolve/nonlinear/line_search/LineSearch.cpp
++++ b/src/polysolve/nonlinear/line_search/LineSearch.cpp
+@@ -88,6 +88,7 @@ namespace polysolve::nonlinear::line_search
+             POLYSOLVE_SCOPED_STOPWATCH_IF(track_info, "LS begin", m_logger);
+
+             cur_iter = 0;
++            preflight_rejection = 0;
+
+             initial_energy = objFunc(x);
+             if (std::isnan(initial_energy))
+@@ -145,6 +146,8 @@ namespace polysolve::nonlinear::line_search
+         }
+
+         const double collision_free_step_size = step_size;
++        if (step_size < nan_free_step_size)
++            preflight_rejection = 0;
+
+         if (objFunc.grad_norm(initial_grad, norm_type) < 1e-30)
+         {
+@@ -218,6 +221,7 @@ namespace polysolve::nonlinear::line_search
+         {
+             if (!objFunc.is_step_valid(x, new_x) || !std::isfinite(objFunc(new_x)))
+             {
++                preflight_rejection = step_size;
+                 playground_trial(step_size, false, "invalid or nonfinite", NaN);
+                 step_size *= rate;
+                 new_x = x + step_size * delta_x;
+diff --git a/src/polysolve/nonlinear/line_search/LineSearch.hpp b/src/polysolve/nonlinear/line_search/LineSearch.hpp
+index 32af1ac..5e61270 100644
+--- a/src/polysolve/nonlinear/line_search/LineSearch.hpp
++++ b/src/polysolve/nonlinear/line_search/LineSearch.hpp
+@@ -100,6 +100,9 @@ namespace polysolve::nonlinear::line_search
+             const double starting_step_size) = 0;
+
+         spdlog::logger &m_logger;
++        // Rejected endpoint immediately above the finite preflight step; cleared
++        // when CCD restricts that finite step. Used only by optional refinement.
++        double preflight_rejection = 0;
+         double step_ratio;
+         int cur_iter;
+
