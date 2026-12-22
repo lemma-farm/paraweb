@@ -1,4 +1,4 @@
-import { maxDrawnSpeed, maxVelocityComponent } from './velocity-arrows.js';
+import { maxDrawnSpeed, maxVectorComponent, vectorMultiplier } from './velocity-arrows.js';
 import './style.css';
 import { renderSearchLine } from './search-line.js';
 import { highlightBounds, newtonPaths, newtonPose } from './newton-path.js';
@@ -14,7 +14,7 @@ import {
 } from './edit-mesh.js';
 import { readState, writeState, paramLimits } from './state.js';
 import {
-  setVelocityMultiplier,
+  setVectorMultiplier,
   setDragVector,
   clearDragVector,
 } from './packed-state.js';
@@ -226,7 +226,7 @@ function invalidate() {
 }
 function updateCoordinates() {
   const p = pointArray()[selected];
-  const limit = mode === 'velocity' ? maxVelocityComponent : 100000;
+  const limit = mode === 'velocity' || mode === 'force' ? maxVectorComponent : 100000;
   for (const id of ['x', 'y']) {
     $(id).min = -limit;
     $(id).max = limit;
@@ -244,7 +244,7 @@ function updateCoordinates() {
     !p ||
     (mode === 'velocity' && scene.pinned.includes(selected));
   $('x').disabled = $('y').disabled = locked;
-  const quantity = force ? 'force' : velocity ? 'velocity (scaled)' : 'position';
+  const quantity = force ? 'force (scaled)' : velocity ? 'velocity (scaled)' : 'position';
   $('x-label').textContent = 'X ' + quantity;
   $('y-label').textContent = 'Y ' + quantity;
 }
@@ -276,15 +276,17 @@ function refresh() {
   $('remove').hidden = $('clear').hidden = mode !== 'rest';
   $('remove').disabled = selected < 0;
   $('pin-label').hidden = mode === 'replay';
-  $('velocity-multiplier-label').hidden = mode !== 'velocity';
-  const scale = scene.velocityMultiplier ?? 1;
-  $('velocity-multiplier').value = Math.log2(scale);
-  $('velocity-multiplier-value').textContent = scale + '×';
-  $('velocity-multiplier').setAttribute('aria-valuetext', scale + '×');
-  const maximumSpeed = maxDrawnSpeed * scale;
-  $('velocity-multiplier-note').textContent =
-    'A vector of length 1 (vertex to canvas edge) corresponds to ' + maximumSpeed +
-    ' units/s. Shorter arrows use a logarithmic scale.';
+  for (const kind of ['velocity', 'force']) {
+    const id = kind + '-multiplier';
+    $(id + '-label').hidden = mode !== kind;
+    const scale = vectorMultiplier(scene, kind);
+    $(id).value = Math.log2(scale);
+    $(id).setAttribute('aria-valuetext', scale + '×');
+    $(id + '-value').textContent = scale + '×';
+    const units = kind === 'velocity' ? ' units/s' : ' force units';
+    $(id + '-note').textContent = 'A full-length arrow (half the shorter drawing dimension) represents ' +
+      (maxDrawnSpeed * scale) + units + '. Shorter arrows use a logarithmic scale.';
+  }
   $('pin').disabled = selected < 0;
   $('pin').checked = scene.pinned.includes(selected);
   $('vertex').replaceChildren(
@@ -459,7 +461,7 @@ function refreshReplay() {
       : '';
 }
 function moveVertex(i, value, dragged = false) {
-  const limit = mode === 'velocity' ? maxVelocityComponent : 100000;
+  const limit = mode === 'velocity' || mode === 'force' ? maxVectorComponent : 100000;
   if (
     i < 0 ||
     !value.every((x) => Number.isFinite(x) && Math.abs(x) <= limit)
@@ -733,16 +735,19 @@ $('backend').onchange = () => {
   refresh();
   persist();
 };
-$('velocity-multiplier').oninput = () => {
-  try {
-    setVelocityMultiplier(scene, 2 ** $('velocity-multiplier').valueAsNumber);
-    invalidate();
-  } catch (error) {
-    status(error.message);
-  }
-  refresh();
-  persist();
-};
+for (const kind of ['velocity', 'force']) {
+  const slider = $(kind + '-multiplier');
+  slider.oninput = () => {
+    try {
+      setVectorMultiplier(scene, kind, 2 ** slider.valueAsNumber);
+      invalidate();
+    } catch (error) {
+      status(error.message);
+    }
+    refresh();
+    persist();
+  };
+}
 for (const name of ['collision', 'selfCollision']) {
   $('param-' + name).onchange = () => {
     invalidate();

@@ -74,7 +74,7 @@
               </div>
             </div>
             <section id="mesh-panel" aria-label="Vertex inspector">
-              <label id="velocity-multiplier-label" class="stack" hidden>
+              <label id="velocity-multiplier-label" class="stack vector-multiplier" hidden>
                 <span
                   >Global velocity multiplier
                   <output id="velocity-multiplier-value">1×</output></span
@@ -89,6 +89,22 @@
                   aria-describedby="velocity-multiplier-note"
                 />
                 <small id="velocity-multiplier-note"></small>
+              </label>
+              <label id="force-multiplier-label" class="stack vector-multiplier" hidden>
+                <span
+                  >Global force multiplier
+                  <output id="force-multiplier-value">1×</output></span
+                >
+                <input
+                  id="force-multiplier"
+                  type="range"
+                  min="-12"
+                  max="12"
+                  value="0"
+                  step="1"
+                  aria-describedby="force-multiplier-note"
+                />
+                <small id="force-multiplier-note"></small>
               </label>
               <div class="vertex-inspector">
                 <div>

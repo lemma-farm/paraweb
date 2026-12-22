@@ -1,5 +1,5 @@
 import { triangleAt } from './edit-mesh.js';
-import { velocityTip, velocityAtTip } from './velocity-arrows.js';
+import { velocityTip, velocityAtTip, vectorMultiplier } from './velocity-arrows.js';
 
 const emptyColor = '#183f72';
 const maxCameraCoordinate = Number.MAX_SAFE_INTEGER;
@@ -36,7 +36,6 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
   // Frame the mesh in the unobstructed area. The grid also accepts input below the inspector.
   const frame = canvas.parentElement ?? canvas;
   const inspector = frame.nextElementSibling;
-  let inspectorCorner;
   let center = [0, 0.8];
   let span = 3.2;
   let dragging = null;
@@ -125,8 +124,8 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     const force = mode === 'force';
     const vector = force ? scene.forces?.[i] ?? [0, 0] : scene.velocities[i];
     return toWorld(velocityTip(
-      toScreen(scene.initial[i]), vector, force ? 1 : scene.velocityMultiplier ?? 1,
-      canvas.clientWidth, canvas.clientHeight, inspectorCorner,
+      toScreen(scene.initial[i]), vector, vectorMultiplier(scene, mode),
+      frame.clientWidth, canvas.clientHeight,
     ));
   }
   function fit() {
@@ -177,9 +176,6 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     ctx.fillStyle = emptyColor;
     ctx.fillRect(0, 0, w, h);
     pixels = frame.clientWidth / span;
-    inspectorCorner = w > frame.clientWidth && inspector
-      ? { left: frame.clientWidth, bottom: inspector.offsetHeight }
-      : undefined;
     // Keep tick indices representable when zoomed into a remote part of a trace.
     const spacingAtCenter = 2 * Number.EPSILON * Math.max(Math.abs(center[0]), Math.abs(center[1]));
     const ideal = Math.max(65 / pixels, spacingAtCenter),
@@ -439,8 +435,8 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     const value =
       mode === 'velocity' || mode === 'force'
         ? velocityAtTip(
-            toScreen(scene.initial[dragging.vertex]), toScreen(p), mode === 'force' ? 1 : scene.velocityMultiplier ?? 1,
-            canvas.clientWidth, canvas.clientHeight, inspectorCorner,
+            toScreen(scene.initial[dragging.vertex]), toScreen(p), vectorMultiplier(scene, mode),
+            frame.clientWidth, canvas.clientHeight,
           )
         : p;
     onDrag(

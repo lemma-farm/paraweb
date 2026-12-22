@@ -1,5 +1,5 @@
 import { deflateSync, inflateSync } from 'fflate';
-import { maxDrawnSpeed, maxVelocityComponent } from './velocity-arrows.js';
+import { maxDrawnSpeed, maxVectorComponent, vectorMultiplier } from './velocity-arrows.js';
 
 import { playgroundVersion } from './release.js';
 
@@ -60,20 +60,17 @@ function decodeVector(scene, mode, i, codes, scale) {
   const value = mode === 'initial'
     ? codes.map((code, axis) => scene.rest[i][axis] + fromE4M3(code))
     : decodeVelocity(codes, scale);
-  const limit = mode === 'velocity' ? maxVelocityComponent : maxCoordinate;
+  const limit = mode === 'initial' ? maxCoordinate : maxVectorComponent;
   if (value.some((v) => !Number.isFinite(v) || Math.abs(v) > limit))
-    throw Error('This multiplier puts a node or velocity outside the editor range.');
+    throw Error('The vector exceeds the editor range.');
   return value;
 }
 function vectors(scene, mode) {
   if (mode === 'force') return scene.forces ??= scene.rest.map(() => [0, 0]);
   return mode === 'initial' ? scene.initial : scene.velocities;
 }
-function vectorScale(scene, mode) {
-  return mode === 'velocity' ? scene.velocityMultiplier ?? 1 : 1;
-}
 export function setDragVector(scene, mode, i, value) {
-  const scale = vectorScale(scene, mode);
+  const scale = vectorMultiplier(scene, mode);
   let codes;
   if (mode === 'initial') {
     // Use compact offsets only when they reconstruct the exact mesh coordinates.
@@ -100,19 +97,28 @@ export function clearDragVector(scene, mode, i) {
 function checkScale(value) {
   if (!Number.isFinite(value) || value < 2 ** -12 || value > 2 ** 12) throw Error('Invalid drag multiplier.');
 }
-export function setVelocityMultiplier(scene, value) {
+export function setVectorMultiplier(scene, mode, value) {
+  if (mode !== 'velocity' && mode !== 'force') throw Error('Unknown vector multiplier.');
   checkScale(value);
-  const old = scene.velocityMultiplier ?? 1;
-  const velocities = scene.velocities.map((vector, i) => {
-    const codes = scene.dragData?.velocity?.[i];
-    if (codes) return decodeVector(scene, 'velocity', i, codes, value);
-    const updated = vector.map((v) => v * (value / old));
-    if (updated.some((v) => !Number.isFinite(v) || Math.abs(v) > maxVelocityComponent))
-      throw Error('This multiplier puts a velocity outside the editor range.');
-    return updated;
-  });
-  scene.velocities = velocities;
-  scene.velocityMultiplier = value;
+  const old = vectorMultiplier(scene, mode);
+  const field = mode === 'force' ? 'forces' : 'velocities';
+  if (scene[field]) {
+    const scaled = scene[field].map((vector, i) => {
+      const codes = scene.dragData?.[mode]?.[i];
+      if (codes) return decodeVector(scene, mode, i, codes, value);
+      const updated = vector.map(v => v * (value / old));
+      if (updated.some(v => !Number.isFinite(v) || Math.abs(v) > maxVectorComponent))
+        throw Error('This multiplier puts a vector outside the editor range.');
+      return updated;
+    });
+    scene[field] = scaled;
+  }
+  if (mode === 'force' && value === 1) delete scene.forceMultiplier;
+  else scene[mode + 'Multiplier'] = value;
+}
+
+export function setVelocityMultiplier(scene, value) {
+  setVectorMultiplier(scene, 'velocity', value);
 }
 
 const viewKeys = [
@@ -200,6 +206,10 @@ export function packState(scene, view, defaults, baseView) {
   if (scene.forces) h.f = changedPoints(scene.forces, scene.rest.map(() => [0, 0]), scene.dragData?.force);
   if (scene.pinned.length) h.p = scene.pinned;
   if (scene.velocityMultiplier !== undefined) h.m = scene.velocityMultiplier;
+  if (scene.forceMultiplier !== undefined) {
+    checkScale(scene.forceMultiplier);
+    if (scene.forceMultiplier !== 1) h.fm = scene.forceMultiplier;
+  }
   for (const [key, edits] of [
     ['i', changedPoints(scene.initial, scene.rest, scene.dragData?.initial)],
     ['v', changedPoints(scene.velocities, baseVelocities(scene, defaults), scene.dragData?.velocity)],
@@ -216,7 +226,7 @@ export function packState(scene, view, defaults, baseView) {
         mode,
         +index,
         codes,
-        vectorScale(scene, mode),
+        vectorMultiplier(scene, mode),
       );
       if (!same(value, vectors(scene, mode)[index]))
         throw Error('Drag values differ from their stored coordinates.');
@@ -246,7 +256,7 @@ export function unpackState(hex, defaults, baseView) {
   if (end > raw.length || (raw.length - end) % 3) throw Error('Incomplete packed scene.');
   const h = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw.subarray(2, end)));
   if (!h || typeof h !== 'object' || Array.isArray(h) ||
-      Object.keys(h).some(key => !['b', 'r', 't', 'p', 'f', 'm', 'i', 'v', 'c', 'w'].includes(key)))
+      Object.keys(h).some(key => !['b', 'r', 't', 'p', 'f', 'm', 'fm', 'i', 'v', 'c', 'w'].includes(key)))
     throw Error('Invalid scene header.');
   const scene = {
     ...defaults,
@@ -265,10 +275,14 @@ export function unpackState(hex, defaults, baseView) {
     checkScale(h.m);
     scene.velocityMultiplier = h.m;
   }
+  if (h.fm !== undefined) {
+    checkScale(h.fm);
+    scene.forceMultiplier = h.fm;
+  }
   for (let j = end; j < raw.length; j += 3) {
     const mode = modes[raw[j] >> 5], i = raw[j] & 31;
     const codes = [raw[j + 1], raw[j + 2]];
-    const p = decodeVector(scene, mode, i, codes, vectorScale(scene, mode));
+    const p = decodeVector(scene, mode, i, codes, vectorMultiplier(scene, mode));
     scene.dragData ??= {};
     const group = (scene.dragData[mode] ??= {});
     if (group[i]) throw Error('Duplicate packed node vector.');

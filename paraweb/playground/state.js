@@ -1,4 +1,4 @@
-import { maxVelocityComponent } from './velocity-arrows.js';
+import { maxVectorComponent } from './velocity-arrows.js';
 import { packState, scenePrefix, unpackState } from './packed-state.js';
 
 const backends = ['polyfem', 'polyfem-js', 'polyfem-compare', 'wasm', 'js', 'compare'];
@@ -81,7 +81,7 @@ function checkScene(scene) {
   const fields = [scene.rest, scene.initial, scene.velocities];
   if (scene.forces !== undefined) fields.push(scene.forces);
   for (const points of fields) {
-    const limit = points === scene.velocities ? maxVelocityComponent : 1e5;
+    const limit = points === scene.velocities || points === scene.forces ? maxVectorComponent : 1e5;
     if (
       !Array.isArray(points) ||
       points.length !== count ||

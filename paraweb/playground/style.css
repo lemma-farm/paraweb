@@ -348,7 +348,7 @@ html {
 .pin-control input {
   margin: 0;
 }
-#velocity-multiplier-label {
+.vector-multiplier {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--rule);
 }
@@ -552,16 +552,16 @@ summary {
 .backend-label {
   margin-top: 0;
 }
-#velocity-multiplier-label > span {
+.vector-multiplier > span {
   display: flex;
   justify-content: space-between;
 }
-#velocity-multiplier-label input {
+.vector-multiplier input {
   width: 100%;
   margin: 0;
   accent-color: var(--accent);
 }
-#velocity-multiplier-note {
+.vector-multiplier small {
   color: #4e6981;
   font-size: 0.79rem;
 }
