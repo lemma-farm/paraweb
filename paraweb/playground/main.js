@@ -283,9 +283,11 @@ function refresh() {
     $(id).value = Math.log2(scale);
     $(id).setAttribute('aria-valuetext', scale + '×');
     $(id + '-value').textContent = scale + '×';
-    const units = kind === 'velocity' ? ' units/s' : ' force units';
-    $(id + '-note').textContent = 'A full-length arrow (half the shorter drawing dimension) represents ' +
-      (maxDrawnSpeed * scale) + units + '. Shorter arrows use a logarithmic scale.';
+    const max = maxDrawnSpeed * scale;
+    const lengthNote = kind === 'force'
+      ? `An arrow one mesh unit long represents ${max} force units.`
+      : `A full-length arrow (half the shorter drawing dimension) represents ${max} units/s.`;
+    $(id + '-note').textContent = lengthNote + ' Shorter arrows use a logarithmic scale.';
   }
   $('pin').disabled = selected < 0;
   $('pin').checked = scene.pinned.includes(selected);

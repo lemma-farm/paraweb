@@ -1,5 +1,5 @@
 import { triangleAt } from './edit-mesh.js';
-import { velocityTip, velocityAtTip, vectorMultiplier } from './velocity-arrows.js';
+import { fullArrowLength, vectorTip, vectorAtTip, vectorMultiplier } from './velocity-arrows.js';
 
 const emptyColor = '#183f72';
 const maxCameraCoordinate = Number.MAX_SAFE_INTEGER;
@@ -120,12 +120,14 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
     }
     ctx.setLineDash([]);
   }
+  function arrowLength(mode) {
+    return fullArrowLength(mode, frame.clientWidth, canvas.clientHeight, pixels);
+  }
   function endpoint(scene, i, mode) {
     const force = mode === 'force';
     const vector = force ? scene.forces?.[i] ?? [0, 0] : scene.velocities[i];
-    return toWorld(velocityTip(
-      toScreen(scene.initial[i]), vector, vectorMultiplier(scene, mode),
-      frame.clientWidth, canvas.clientHeight,
+    return toWorld(vectorTip(
+      toScreen(scene.initial[i]), vector, vectorMultiplier(scene, mode), arrowLength(mode),
     ));
   }
   function fit() {
@@ -434,9 +436,8 @@ export function createBoard(canvas, current, onPick, onDrag, onRelease) {
       { mode, scene } = current();
     const value =
       mode === 'velocity' || mode === 'force'
-        ? velocityAtTip(
-            toScreen(scene.initial[dragging.vertex]), toScreen(p), vectorMultiplier(scene, mode),
-            frame.clientWidth, canvas.clientHeight,
+        ? vectorAtTip(
+            toScreen(scene.initial[dragging.vertex]), toScreen(p), vectorMultiplier(scene, mode), arrowLength(mode),
           )
         : p;
     onDrag(
