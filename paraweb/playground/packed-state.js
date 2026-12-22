@@ -190,7 +190,7 @@ function restorePoints(changes, base) {
 }
 
 // Hex payload: codec byte (raw/DEFLATE), followed by little-endian header length,
-// UTF-8 header of sparse edits against the editor defaults, and three bytes per drag
+// UTF-8 header of sparse edits against the v1 link defaults, and three bytes per drag
 // (kind and node index, then either E4M3 offsets or E4M3 speed and heading).
 export function packState(scene, view, defaults, baseView) {
   const h = {};

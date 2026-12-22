@@ -11,6 +11,19 @@ test('new scenes use zero gravity and shared scenes keep their gravity', () => {
   assert.equal(readState(encodeState(scene, view)).scene.params.gravity, 7.5);
 });
 
+test('fresh scenes disable ground while v1 links retain their ground setting', () => {
+  const { scene, view } = readState('');
+  assert.equal(scene.params.collision, false);
+  assert.equal(scene.params.selfCollision, true);
+  assert.deepEqual(readState(encodeState(scene, view)), { scene, view });
+
+  // An empty v1 header represents the original preset with ground contact.
+  const original = readState('#scene=v1.0002007b7d');
+  assert.equal(original.warning, undefined);
+  assert.equal(original.scene.params.collision, true);
+  assert.equal(original.scene.params.gravity, 0);
+});
+
 test('links round-trip fixed nodes, collision settings and a selected Newton trial', () => {
   const scene = defaultScene();
   scene.pinned = [2];

@@ -18,7 +18,8 @@ export const paramLimits = {
   maxTrials: [1, 40],
 };
 
-export function defaultScene() {
+// Omitted fields in v1 links always use this baseline.
+function v1SceneDefaults() {
   const rest = [
     [-0.64, 0.14],
     [0.47, 0.22],
@@ -60,6 +61,12 @@ export function defaultScene() {
       maxTrials: 40,
     },
   };
+}
+
+export function defaultScene() {
+  const scene = v1SceneDefaults();
+  scene.params.collision = false;
+  return scene;
 }
 
 function defaultView() {
@@ -128,7 +135,7 @@ function checkView(view) {
 export function encodeState(scene, view) {
   checkScene(scene);
   checkView(view);
-  return packState(scene, view, defaultScene(), defaultView());
+  return packState(scene, view, v1SceneDefaults(), defaultView());
 }
 
 export function readState(hash = location.hash) {
@@ -136,7 +143,7 @@ export function readState(hash = location.hash) {
   if (!hash) return fallback;
   try {
     if (!hash.startsWith(scenePrefix)) throw new Error('Unrecognized scene link.');
-    const { scene, view } = unpackState(hash.slice(scenePrefix.length), fallback.scene, fallback.view);
+    const { scene, view } = unpackState(hash.slice(scenePrefix.length), v1SceneDefaults(), fallback.view);
     checkScene(scene);
     checkView(view);
     return { scene, view };

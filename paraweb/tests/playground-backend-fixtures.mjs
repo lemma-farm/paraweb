@@ -21,6 +21,7 @@ function impact(params = {}) {
     ],
     [[0, 1, 2]],
     {
+      collision: true,
       dt: 0.04,
       dHat: 0.12,
       kappa: 2000,
@@ -164,7 +165,7 @@ export function fixtures() {
   squeeze.pinned = [0, 1];
   squeeze.velocities[2] = [0, -100];
   return [
-    { name: 'default drop', scene: defaultScene() },
+    { name: 'default scene', scene: defaultScene() },
     ...contactFixtures(),
     { name: 'static loaded shear', scene: loadedTriangle(true) },
     { name: 'dynamic uniform nodal force and gravity', scene: loadedTriangle(false) },
