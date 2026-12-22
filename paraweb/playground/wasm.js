@@ -1,4 +1,4 @@
-import { prepareScene } from './solver.js';
+import { prepareScene, trialRecord } from './solver.js';
 
 const stepReasons = [
   'Residual tolerance reached',
@@ -55,13 +55,11 @@ export async function simulateWasm(scene, onProgress, wasmBytes) {
           slope,
         });
       },
-      trial(alpha, status, energy) {
-        iterations.at(-1).trials.push({
-          alpha,
-          accepted: status === 0,
-          reason: trialReasons[status],
-          energy: Number.isFinite(energy) ? energy : null,
-        });
+      trial(alpha, status, energy, probe, selected) {
+        const obstruction = status > 0 && status < 4 ? trialReasons[status] : null;
+        const trial = trialRecord(alpha, energy, obstruction, status === 0, probe);
+        trial.accepted = Boolean(selected);
+        iterations.at(-1).trials.push(trial);
       },
       step(position, velocity, status, residual, index) {
         const step = {
@@ -115,6 +113,7 @@ export async function simulateWasm(scene, onProgress, wasmBytes) {
       p.maxTrials,
       { 'balanced-squared-strain': 3, 'squared-strain-neg-log': 4 }[p.logPenalty] ?? 0,
       p.statics === true,
+      p.refineLineSearch === true,
     )
   ) {
     throw new Error('Scene exceeds the WebAssembly solver capacity.');

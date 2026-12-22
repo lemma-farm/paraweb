@@ -155,6 +155,7 @@ const paramKeys = [
   'logPenalty',
   'selfCollision',
   'statics',
+  'refineLineSearch',
 ];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const baseVelocities = (scene, defaults) =>

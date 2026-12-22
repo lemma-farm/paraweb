@@ -24,7 +24,7 @@ function createPanel(panel) {
       </div>
     </div>
     <div class="cv-charts"></div>
-    <div class="cv-key"><span class="cv-accepted">● Accepted</span><span class="cv-rejected">× Rejected</span><span>○ Newton iterate</span><span>◇ Step result</span></div>
+    <div class="cv-key"><span class="cv-accepted">● Accepted</span><span class="cv-rejected">× Other trial</span><span>○ Newton iterate</span><span>◇ Step result</span></div>
     <p class="cv-note"></p>`;
 }
 

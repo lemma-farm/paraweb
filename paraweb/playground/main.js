@@ -39,7 +39,7 @@ const labels = {
   tolerance: 'Newton tolerance',
   armijo: 'Armijo coefficient',
   shrink: 'Backtrack factor',
-  maxTrials: 'Max line-search trials',
+  maxTrials: 'Max backtracking trials',
 };
 const neoHookeanBase = 'W(F) = (μ/2)(tr(FᵀF) − 2) − μ log(det F)';
 const materialFormulas = {
@@ -324,6 +324,7 @@ function refresh() {
   for (const name of Object.keys(labels))
     $('param-' + name).value = scene.params[name];
   $('density-value').value = String(scene.params.density);
+  $('param-refineLineSearch').checked = scene.params.refineLineSearch;
   $('param-collision').checked = scene.params.collision;
   const selfCollision = scene.params.selfCollision;
   $('param-selfCollision').checked = selfCollision;
@@ -447,7 +448,7 @@ function refreshReplay() {
   const attempt = iteration?.trials[trial];
   $('trace-summary').textContent = attempt
     ? [
-        attempt.accepted ? 'Accepted' : 'Rejected',
+        attempt.accepted ? 'Accepted' : 'Not selected',
         attempt.reason,
         'α = ' + numeric(attempt.alpha),
         ...(Number.isFinite(attempt.energy)
@@ -748,11 +749,10 @@ for (const kind of ['velocity', 'force']) {
     persist();
   };
 }
-for (const name of ['collision', 'selfCollision']) {
+for (const name of ['collision', 'selfCollision', 'refineLineSearch']) {
   $('param-' + name).onchange = () => {
     invalidate();
-    scene.params.collision = $('param-collision').checked;
-    scene.params.selfCollision = $('param-selfCollision').checked;
+    scene.params[name] = $('param-' + name).checked;
     refresh();
     persist();
   };

@@ -31,6 +31,16 @@ Statics uses PolyFEM’s nonlinear static elasticity formulation. The input omit
 
 Both formulations read constant world-space nodal forces using PolyFEM’s standard `boundary_conditions.nodal_neumann_boundary` text file. Each row gives the input vertex index and force components. PolyFEM assembles their work as −Σ fᵢ · (xᵢ − Xᵢ), where Xᵢ is the rest position. The editor omits loads on pinned vertices. Gravity uses the density-weighted body load.
 
+## Optional 1D minimization
+
+ParaWeb adds an opt-in refinement to PolySolve’s Armijo search in [the C++ patch](armijo-refinement.patch). The default follows the upstream search. With refinement enabled, normal backtracking first finds an acceptable step α. The solver tries α/2 and, when the preceding larger trial was feasible but failed Armijo, the midpoint between that trial and α. The original Armijo step stays eligible throughout. The backtracking limit applies to the initial search. Refinement adds objective evaluations only after that search succeeds.
+
+From the lowest-energy passing sample, the solver compares its immediate sampled neighbors and uses the lower-energy neighbor to set the interval width δ. It checks one δ past the winner on the opposite side. If that point passes Armijo and strictly lowers the energy, it advances by the same δ and repeats. It reuses samples and stops at an uphill or invalid trial or the search boundary. A full or collision-limited step sets the upper bound when there was no larger feasible trial. Each probe uses the same validity and sufficient-decrease tests as the line search. Replay records the energy and length of each evaluation and marks the one step used for the Newton update.
+
+Both full browser backends use this C++ implementation. The compact C and JavaScript solvers implement the same sampling rule with their own feasibility checks.
+
+The loaded-triangle replay shows the first update accepting α = 0.375 after testing the next point at 0.5. [Open the example](https://lemma-farm.github.io/paraweb/v1/#scene=v1.01358e5b0a83301444bb96fb3d95243ea06e45fc883642216a1a9522a56bed563a3eca854c4e384ceef7f296464a09a35f3bd75fdbb10f363a814429ab4a41d5a8f47e2ae8ba86ccc7bb86d9a82319103342206c16a4e54d6f0e4c52e086cefac941b3283139740a69acb743ebeed7e9b9f043e61ced631036fded1c735c98c59e6c7dedfd125df076a5c94991710e4f9da9cf4cb9cae707).
+
 ## C/C++ sources and reference scenes
 
 The full engines run upstream [PolyFEM elasticity](https://github.com/polyfem/polyfem/blob/76205bfd1247570abbb9e552347b8b44cc62b0b2/src/polyfem/assembler/NeoHookeanElasticity.cpp), [implicit Euler](https://github.com/polyfem/polyfem/blob/76205bfd1247570abbb9e552347b8b44cc62b0b2/src/polyfem/time_integrator/ImplicitEuler.cpp), and [PolySolve line search](https://github.com/polyfem/polysolve/blob/2c110641867c01de40418b56f2586f590c17c862/src/polysolve/nonlinear/line_search/LineSearch.cpp). Inspect the browser adaptations in the [PolyFEM patch](polyfem.patch), [PolySolve patch](polysolve.patch), [trace adapter](trace.cpp), and [single-worker scheduler](serial/serial.hpp).

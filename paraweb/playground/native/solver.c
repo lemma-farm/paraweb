@@ -12,7 +12,7 @@
 extern double host_log(double) IMPORT("log");
 extern double host_hypot(double, double) IMPORT("hypot");
 extern void trace_iteration(double *, double *, double, double, double, double) IMPORT("iteration");
-extern void trace_trial(double, int, double) IMPORT("trial");
+extern void trace_trial(double, int, double, int, int) IMPORT("trial");
 extern void trace_step(double *, double *, int, double, int) IMPORT("step");
 
 enum Result { CONVERGED, NONFINITE, NEWTON_LIMIT, FACTORIZATION, NOT_DESCENT, SEARCH_LIMIT };
@@ -29,13 +29,13 @@ static double rest[MAX_DOF], loads[MAX_DOF];
 static double gradient[MAX_DOF], hessian[MAX_DOF][MAX_DOF], direction[MAX_DOF];
 static int ndof, nfree, nelements, ncandidates;
 static double dt, young, poisson, gravity, ground, dhat, kappa, tolerance, armijo, shrink;
-static int ground_collision, max_newton, max_trials, material_mode, statics;
+static int ground_collision, max_newton, max_trials, material_mode, statics, refine_line_search;
 enum { NEO_HOOKEAN, BALANCED_SQUARED_STRAIN = 3, SQUARED_STRAIN_NEG_LOG = 4 };
 
 EXPORT("configure")
 int configure(int vertices, int nf, int ne, int nc, double h, double E, double nu, double grav,
               double ground_y, double dh, double stiffness, double tol, double decrease, double factor,
-              int ground_enabled, int iterations, int trials, int material, int static_solve) {
+              int ground_enabled, int iterations, int trials, int material, int static_solve, int refine) {
   if (vertices < 1 || vertices > MAX_VERTICES || nf < 0 || nf > 2 * vertices || ne < 1 ||
       ne > MAX_ELEMENTS || nc < 0 || nc > MAX_CANDIDATES ||
       (material != NEO_HOOKEAN && material != BALANCED_SQUARED_STRAIN && material != SQUARED_STRAIN_NEG_LOG))
@@ -57,6 +57,7 @@ int configure(int vertices, int nf, int ne, int nc, double h, double E, double n
   ground_collision = ground_enabled;
   material_mode = material;
   statics = static_solve;
+  refine_line_search = refine;
   max_newton = iterations;
   max_trials = trials;
   return 1;
@@ -349,12 +350,12 @@ static int newton_direction(double *shift) {
 double trial_energy(const double *candidate) { return evaluate(candidate, 0); }
 int trial_valid(double alpha) { return path_obstruction(position, direction, alpha); }
 
-void record_trial(double alpha, int accepted, int obstruction, double energy) {
-  trace_trial(alpha, accepted ? ACCEPTED : (obstruction ? obstruction : DECREASE), energy);
+void record_trial(double alpha, int armijo_ok, int obstruction, double energy, int probe, int selected) {
+  trace_trial(alpha, armijo_ok ? ACCEPTED : (obstruction ? obstruction : DECREASE), energy, probe, selected);
 }
 
 extern double polysolve_backtrack(const double *x, const double *dir, int n, double slope,
-                                 double energy, double armijo_coefficient, double factor, int trials);
+                                 double energy, double armijo_coefficient, double factor, int trials, int refine);
 
 static int solve_step(double *x, double *residual) {
   for (int i = 0; i < ndof; i++)
@@ -387,7 +388,7 @@ static int solve_step(double *x, double *residual) {
     if (!__builtin_isfinite(slope) || slope >= 0)
       return NOT_DESCENT;
     trace_iteration(x, direction, energy, *residual, shift, slope);
-    const double alpha = polysolve_backtrack(x, direction, ndof, slope, energy, armijo, shrink, max_trials);
+    const double alpha = polysolve_backtrack(x, direction, ndof, slope, energy, armijo, shrink, max_trials, refine_line_search);
     if (!(alpha > 0))
       return SEARCH_LIMIT;
     for (int i = 0; i < ndof; i++)

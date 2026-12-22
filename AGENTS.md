@@ -14,3 +14,5 @@ To share an experiment, edit the scene, run a backend, select the desired time s
 - **Yes.** Advance to the next major version (`v1` → `v2`). This includes changing the encoding, stored fields, or defaults used to reconstruct omitted fields. Leave the last build of the previous version at its own URL with its solver assets.
 
 Set the active version in `paraweb/playground/release.js` and keep previously published majors in `publishedVersions`. The unversioned playground entry opens the active version; a versioned scene fragment selects its published major. Copy scene links from the version directory and include the major in the fragment (for example `/paraweb/v1/#scene=v1.…`). Update the documented examples and test both a copied link and the homepage redirect. When deploying, sync the active version directory and the landing pages; protect earlier major directories from overwrite or deletion.
+
+The 1D minimization toggle is an approved v1 exception. Omitted values use the original Armijo search.

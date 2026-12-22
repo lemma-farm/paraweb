@@ -56,6 +56,7 @@ function v1SceneDefaults() {
       collision: true,
       selfCollision: true,
       statics: false,
+      refineLineSearch: false,
       armijo: 0.0001,
       shrink: 0.5,
       maxTrials: 40,
@@ -118,6 +119,8 @@ function checkScene(scene) {
     throw new Error('Unknown elastic material.');
   if (scene.params.density !== 1) throw new Error('Density must be one.');
   if (scene.params.groundY !== 0) throw new Error('Ground height must be zero.');
+  if (scene.params.refineLineSearch !== undefined && typeof scene.params.refineLineSearch !== 'boolean')
+    throw new Error('Invalid 1D minimization setting.');
   if (typeof scene.params.statics !== 'boolean')
     throw new Error('Invalid simulation mode.');
   if (typeof scene.params.collision !== 'boolean' ||

@@ -1,0 +1,239 @@
+diff --git a/nonlinear-solver-spec.json b/nonlinear-solver-spec.json
+index 6c9e64f..98f1e99 100644
+--- a/nonlinear-solver-spec.json
++++ b/nonlinear-solver-spec.json
+@@ -666,10 +666,17 @@
+         "default": null,
+         "type": "object",
+         "optional": [
+-            "c"
++            "c",
++            "refine_step"
+         ],
+         "doc": "Options for Armijo."
+     },
++    {
++        "pointer": "/line_search/Armijo/refine_step",
++        "default": false,
++        "type": "bool",
++        "doc": "Refine an accepted Armijo step by sampling feasible midpoints and extending its lowest-energy interval."
++    },
+     {
+         "pointer": "/line_search/Armijo/c",
+         "default": 1e-4,
+diff --git a/src/polysolve/nonlinear/line_search/Armijo.cpp b/src/polysolve/nonlinear/line_search/Armijo.cpp
+index 59552e3..fa1b4ba 100644
+--- a/src/polysolve/nonlinear/line_search/Armijo.cpp
++++ b/src/polysolve/nonlinear/line_search/Armijo.cpp
+@@ -7,6 +7,7 @@ namespace polysolve::nonlinear::line_search
+     Armijo::Armijo(const json &params, spdlog::logger &logger)
+         : Superclass(params, logger)
+     {
++        refine_step = params["line_search"]["method"] == "Armijo" && params["line_search"]["Armijo"].value("refine_step", false);
+         c = params["line_search"]["Armijo"]["c"];
+     }
+
+diff --git a/src/polysolve/nonlinear/line_search/Backtracking.cpp b/src/polysolve/nonlinear/line_search/Backtracking.cpp
+index 3c014c3..004dadd 100644
+--- a/src/polysolve/nonlinear/line_search/Backtracking.cpp
++++ b/src/polysolve/nonlinear/line_search/Backtracking.cpp
+@@ -5,6 +5,9 @@
+
+ #include <spdlog/spdlog.h>
+
++#include <algorithm>
++#include <limits>
++
+ namespace polysolve::nonlinear::line_search
+ {
+
+@@ -23,6 +26,16 @@ namespace polysolve::nonlinear::line_search
+         const double starting_step_size)
+     {
+         double step_size = starting_step_size;
++        double upper = 0.0;
++        std::vector<Sample> samples;
++        auto rejected = [&](double alpha, const char *reason, double energy) {
++            playground_trial(alpha, false, reason, energy);
++            if (refine_step)
++            {
++                upper = std::isfinite(energy) ? alpha : 0.0;
++                samples.push_back({alpha, energy, false, reason});
++            }
++        };
+
+         init_compute_descent_step_size(delta_x, old_grad);
+
+@@ -39,13 +52,13 @@ namespace polysolve::nonlinear::line_search
+             catch (const std::runtime_error &e)
+             {
+                 m_logger.warn("Failed to take step due to \"{}\", reduce step size...", e.what());
+-                playground_trial(step_size, false, "constraint update", NAN);
++                rejected(step_size, "constraint update", NAN);
+                 continue;
+             }
+
+             if (!objFunc.is_step_valid(x, new_x))
+             {
+-                playground_trial(step_size, false, "invalid", NAN);
++                rejected(step_size, "invalid", NAN);
+                 continue;
+             }
+
+@@ -53,7 +66,7 @@ namespace polysolve::nonlinear::line_search
+
+             if (!std::isfinite(new_energy))
+             {
+-                playground_trial(step_size, false, "nonfinite energy", NAN);
++                rejected(step_size, "nonfinite energy", NAN);
+                 continue;
+             }
+
+@@ -62,15 +75,112 @@ namespace polysolve::nonlinear::line_search
+
+             if (criteria(delta_x, objFunc, use_grad_norm, old_energy, old_grad, new_x, new_energy, step_size))
+             {
++                if (refine_step)
++                    return refine_accepted_step(x, delta_x, objFunc, use_grad_norm,
++                                                old_energy, old_grad, step_size, new_energy, upper, samples);
+                 playground_trial(step_size, true, "accepted", new_energy);
+                 break; // found a good step size
+             }
+-            playground_trial(step_size, false, "insufficient decrease", new_energy);
++            rejected(step_size, "insufficient decrease", new_energy);
+         }
+
+         return step_size;
+     }
+
++    double Backtracking::refine_accepted_step(
++        const TVector &x, const TVector &delta_x, Problem &objFunc, const bool use_grad_norm,
++        const double old_energy, const TVector &old_grad, const double alpha,
++        const double energy, const double upper, std::vector<Sample> &samples)
++    {
++        const double bound = upper > 0 ? upper : alpha;
++        // The known base point is a neighbor for choosing a direction, never a step.
++        samples.push_back({0, old_energy, false, ""});
++        const size_t initial = samples.size();
++        samples.push_back({alpha, energy, true, "Armijo candidate"});
++        size_t best = initial;
++
++        auto same_alpha = [](double a, double b) {
++            return std::abs(a - b) <= 8 * std::numeric_limits<double>::epsilon() * std::max(a, b);
++        };
++        auto probe = [&](const double a, const char *reason) {
++            for (size_t i = 0; i < samples.size(); ++i)
++                if (same_alpha(a, samples[i].alpha))
++                    return i;
++
++            Sample trial{a, NAN, false, reason};
++            const TVector candidate = x + a * delta_x;
++            try
++            {
++                objFunc.solution_changed(candidate);
++                if (!objFunc.is_step_valid(x, candidate))
++                    trial.reason += ": invalid";
++                else if (!std::isfinite(trial.energy = objFunc(candidate)))
++                    trial.reason += ": nonfinite energy";
++                else if (!criteria(delta_x, objFunc, use_grad_norm, old_energy, old_grad, candidate, trial.energy, a))
++                    trial.reason += ": insufficient decrease";
++                else
++                    trial.eligible = true;
++            }
++            catch (const std::runtime_error &)
++            {
++                trial.reason += ": invalid";
++            }
++            const size_t i = samples.size();
++            samples.push_back(std::move(trial));
++            if (samples[i].eligible && samples[i].energy < samples[best].energy)
++                best = i;
++            return i;
++        };
++
++        if (alpha * 0.5 > current_min_step_size())
++            probe(alpha * 0.5, "refinement lower");
++        const double middle = alpha + (upper - alpha) * 0.5;
++        if (alpha < middle && middle < upper)
++            probe(middle, "refinement upper");
++
++        // Extend the interval between the winner and its better adjacent sample
++        // by one interval width past the winner. Continue only while descending.
++        const double center = samples[best].alpha;
++        const size_t none = samples.size();
++        size_t left = none, right = none;
++        for (size_t i = 0; i < samples.size(); ++i)
++        {
++            const double a = samples[i].alpha;
++            if (a < center && (left == none || a > samples[left].alpha))
++                left = i;
++            if (center < a && a <= bound && (right == none || a < samples[right].alpha))
++                right = i;
++        }
++        auto neighbor_energy = [&](size_t i) {
++            return std::isfinite(samples[i].energy) ? samples[i].energy : std::numeric_limits<double>::infinity();
++        };
++        size_t neighbor = left;
++        if (right != none && (left == none || neighbor_energy(right) < neighbor_energy(left)
++                || (neighbor_energy(right) == neighbor_energy(left) && samples[right].eligible && !samples[left].eligible)))
++            neighbor = right;
++        if (neighbor != none)
++        {
++            const double delta = center - samples[neighbor].alpha;
++            while (true)
++            {
++                const double next = std::clamp(samples[best].alpha + delta, 0.0, bound);
++                if (next <= current_min_step_size() || same_alpha(next, samples[best].alpha))
++                    break;
++                const size_t previous = best;
++                probe(next, "refinement outward");
++                if (best == previous)
++                    break;
++            }
++        }
++
++        // Probes may have left contact and element caches away from the winner.
++        m_trial_x = x + samples[best].alpha * delta_x;
++        objFunc.solution_changed(m_trial_x);
++        for (size_t i = initial; i < samples.size(); ++i)
++            playground_trial(samples[i].alpha, i == best, samples[i].reason.c_str(), samples[i].energy);
++        return samples[best].alpha;
++    }
++
+     bool Backtracking::criteria(
+         const TVector &delta_x,
+         Problem &objFunc,
+diff --git a/src/polysolve/nonlinear/line_search/Backtracking.hpp b/src/polysolve/nonlinear/line_search/Backtracking.hpp
+index 78663a0..e698ca9 100644
+--- a/src/polysolve/nonlinear/line_search/Backtracking.hpp
++++ b/src/polysolve/nonlinear/line_search/Backtracking.hpp
+@@ -2,6 +2,8 @@
+
+ #include "LineSearch.hpp"
+
++#include <vector>
++
+ namespace polysolve::nonlinear::line_search
+ {
+     class Backtracking : public LineSearch
+@@ -25,6 +27,20 @@ namespace polysolve::nonlinear::line_search
+             const double starting_step_size) override;
+
+     protected:
++        bool refine_step = false;
++
++        struct Sample
++        {
++            double alpha, energy;
++            bool eligible;
++            std::string reason;
++        };
++
++        double refine_accepted_step(
++            const TVector &x, const TVector &delta_x, Problem &objFunc, bool use_grad_norm,
++            double old_energy, const TVector &old_grad, double alpha, double energy, double upper,
++            std::vector<Sample> &samples);
++
+         virtual void init_compute_descent_step_size(
+             const TVector &delta_x,
+             const TVector &old_grad) {}

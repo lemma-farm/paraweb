@@ -100,3 +100,12 @@ test('links preserve static mode, nodal forces and the dynamic initial velocitie
   scene.velocities[0] = [3, -4];
   assert.deepEqual(readState(encodeState(scene, view)).scene, scene);
 });
+
+test('1D minimization is opt-in and saved with the scene', () => {
+  const scene = defaultScene();
+  assert.equal(scene.params.refineLineSearch, false);
+  scene.params.refineLineSearch = true;
+  assert.deepEqual(readState(encodeState(scene, view)), { scene, view });
+  scene.params.refineLineSearch = 1;
+  assert.throws(() => encodeState(scene, view), /Invalid 1D minimization/);
+});

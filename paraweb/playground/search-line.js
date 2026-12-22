@@ -67,7 +67,7 @@ export function renderSearchLine(
 
   trials.forEach((t, i) => {
     const change = changes[i];
-    const status = t.accepted ? 'Accepted' : 'Rejected';
+    const status = t.accepted ? 'Accepted' : 'Not selected';
     const label =
       `Trial ${i + 1} · α ${number(t.alpha)} · ${status} · ${t.reason}` +
       (change === null ? '' : ` · Δ energy ${number(change)}`);

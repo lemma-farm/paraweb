@@ -73,7 +73,7 @@ export function polyfemFiles(scene) {
       linear:{solver:'Eigen::SparseLU'}, advanced:{lump_mass_matrix:true},
       contact:{barrier_stiffness:p.kappa/(p.dHat*p.dHat)},
       nonlinear:{norm_type:"Euclidean",grad_norm_tol:p.tolerance, max_iterations:p.maxNewton,
-        line_search:{method:'Armijo',step_ratio:p.shrink,max_step_size_iter:p.maxTrials,max_step_size_iter_final:p.maxTrials,Armijo:{c:p.armijo}}},
+        line_search:{method:'Armijo',step_ratio:p.shrink,max_step_size_iter:p.maxTrials,max_step_size_iter_final:p.maxTrials,Armijo:{c:p.armijo,...(p.refineLineSearch ? {refine_step:true} : {})}}},
     }, output:{directory:'frames',json:'stats.json',paraview:{async:false}, data:{solution:'solution.txt',advanced:{reorder_nodes:true}}},
   };
   files['input.json']=JSON.stringify(config);

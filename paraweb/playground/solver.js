@@ -410,6 +410,58 @@ function newtonDirection(g, H, free) {
   return null;
 }
 
+// A negative probe index denotes ordinary backtracking.
+export function trialRecord(alpha, value, obstruction, armijoOK, probe = -1) {
+  let reason;
+  if (probe < 0) reason = obstruction ?? (armijoOK ? 'Armijo accepted' : 'Insufficient decrease');
+  else {
+    reason = ['Armijo candidate', 'refinement lower', 'refinement upper', 'refinement outward'][probe];
+    if (obstruction) reason += ': invalid';
+    else if (!Number.isFinite(value)) reason += ': nonfinite energy';
+    else if (!armijoOK) reason += ': insufficient decrease';
+  }
+  return { alpha, accepted: armijoOK, reason, energy: Number.isFinite(value) ? value : null };
+}
+
+// Keep the initial spacing when checking for a better point beyond the winner.
+// Zero is an energy anchor only. Previously rejected steps can bound the search.
+function refineStep(trials, baseline, upper, energy, tryStep) {
+  baseline.reason = 'Armijo candidate';
+  const zero = { alpha: 0, energy, accepted: false };
+  const bound = upper ?? baseline.alpha;
+  function sample(alpha, probe) {
+    if (alpha === 0) return zero;
+    const known = trials.find(t => Math.abs(alpha - t.alpha) <= 8 * Number.EPSILON * Math.max(alpha, t.alpha));
+    if (known) return known;
+    const t = tryStep(alpha, probe);
+    trials.push(t);
+    return t;
+  }
+  const lower = sample(baseline.alpha / 2, 1);
+  let best = lower.accepted && lower.energy < baseline.energy ? lower : baseline;
+  if (upper !== null) {
+    const right = sample((baseline.alpha + upper) / 2, 2);
+    if (right.accepted && right.energy < best.energy) best = right;
+  }
+  let left = zero, right = null;
+  for (const t of trials) {
+    if (t.alpha < best.alpha && t.alpha > left.alpha) left = t;
+    if (t.alpha <= bound && t.alpha > best.alpha && (!right || t.alpha < right.alpha)) right = t;
+  }
+  const leftEnergy = left.energy ?? Infinity, rightEnergy = right?.energy ?? Infinity;
+  const preferRight = right && (rightEnergy < leftEnergy ||
+    (rightEnergy === leftEnergy && right.accepted && !left.accepted));
+  const delta = best.alpha - (preferRight ? right.alpha : left.alpha);
+  for (;;) {
+    const alpha = Math.min(bound, Math.max(0, best.alpha + delta));
+    const next = sample(alpha, 3);
+    if (!next.accepted || next.energy >= best.energy) break;
+    best = next;
+  }
+  for (const t of trials) t.accepted = t === best;
+  return best;
+}
+
 function solveStep(previous, velocity, model) {
   const { params: p, free } = model;
   const predicted = previous.slice();
@@ -439,26 +491,24 @@ function solveStep(previous, velocity, model) {
       return result(false, 'Could not obtain a descent direction', residual);
     const trials = [];
     iterations.push({ start: pairs(x), direction: pairs(direction), trials, energy, residual, shift, slope });
-    let accepted = false;
-    for (let backtrack = 0, alpha = 1; backtrack < p.maxTrials; backtrack++, alpha *= p.shrink) {
+    function tryStep(alpha, probe) {
       const obstruction = pathObstruction(x, direction, alpha, model);
-      if (obstruction) {
-        trials.push({ alpha, accepted: false, reason: obstruction, energy: null });
+      const value = obstruction ? NaN : evaluate(x.map((v, i) => v + alpha * direction[i]), predicted, model, false).energy;
+      const armijoOK = Number.isFinite(value) && value <= energy + alpha * (p.armijo * slope);
+      return trialRecord(alpha, value, obstruction, armijoOK, probe);
+    }
+    let accepted = false, upper = null;
+    for (let backtrack = 0, alpha = 1; backtrack < p.maxTrials; backtrack++, alpha *= p.shrink) {
+      const baseline = tryStep(alpha, -1);
+      trials.push(baseline);
+      if (!baseline.accepted) {
+        upper = baseline.energy !== null ? alpha : null;
         continue;
       }
-      const candidate = x.map((v, i) => v + alpha * direction[i]);
-      const value = evaluate(candidate, predicted, model, false).energy;
-      accepted = Number.isFinite(value) && value <= energy + alpha * (p.armijo * slope);
-      trials.push({
-        alpha,
-        accepted,
-        reason: accepted ? 'Armijo accepted' : 'Insufficient decrease',
-        energy: Number.isFinite(value) ? value : null,
-      });
-      if (accepted) {
-        x = candidate;
-        break;
-      }
+      const best = p.refineLineSearch === true ? refineStep(trials, baseline, upper, energy, tryStep) : baseline;
+      x = x.map((v, i) => v + best.alpha * direction[i]);
+      accepted = true;
+      break;
     }
     if (!accepted) return result(false, 'Line search exhausted', residual);
   }

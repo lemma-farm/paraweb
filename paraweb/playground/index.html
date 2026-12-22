@@ -177,7 +177,7 @@
                   </label>
                   <div class="legend">
                     <span class="line">Vertex path</span>
-                    <span id="trial-key" hidden>● Accepted trial　× Rejected trial</span>
+                    <span id="trial-key" hidden>● Accepted trial　× Other trial</span>
                   </div>
                 </div>
                 <div class="trace-controls" id="trace-controls">
@@ -250,6 +250,11 @@
               </select>
             </label>
             <div id="parameters" class="parameters"></div>
+            <label class="check">
+              <input id="param-refineLineSearch" type="checkbox" aria-describedby="refinement-note" />
+              1D minimization
+            </label>
+            <small id="refinement-note">After Armijo accepts, sample nearby step lengths and follow decreasing energy within the feasible search interval.</small>
           </section>
         </section>
         <div class="run-feedback">
