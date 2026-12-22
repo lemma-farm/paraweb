@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183f72" />
     <title>IPC playground · ParaWeb</title>
-    <script type="module" crossorigin src="./assets/index-CuKD8xDi.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BQCWicX2.css">
+    <script type="module" crossorigin src="./assets/index-CvfJNYEF.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Dic4CF3b.css">
   </head>
   <body>
     <main>
@@ -76,7 +76,7 @@
               </div>
             </div>
             <section id="mesh-panel" aria-label="Vertex inspector">
-              <label id="velocity-multiplier-label" class="stack" hidden>
+              <label id="velocity-multiplier-label" class="stack vector-multiplier" hidden>
                 <span
                   >Global velocity multiplier
                   <output id="velocity-multiplier-value">1×</output></span
@@ -91,6 +91,22 @@
                   aria-describedby="velocity-multiplier-note"
                 />
                 <small id="velocity-multiplier-note"></small>
+              </label>
+              <label id="force-multiplier-label" class="stack vector-multiplier" hidden>
+                <span
+                  >Global force multiplier
+                  <output id="force-multiplier-value">1×</output></span
+                >
+                <input
+                  id="force-multiplier"
+                  type="range"
+                  min="-12"
+                  max="12"
+                  value="0"
+                  step="1"
+                  aria-describedby="force-multiplier-note"
+                />
+                <small id="force-multiplier-note"></small>
               </label>
               <div class="vertex-inspector">
                 <div>
