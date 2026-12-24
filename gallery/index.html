@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynamics gallery · ParaWeb</title>
+  <script type="module" crossorigin src="../v1/assets/gallery-DI7-0Rtp.js"></script>
+  <link rel="modulepreload" crossorigin href="../v1/assets/state-CX6bbJIk.js">
+  <link rel="stylesheet" crossorigin href="../v1/assets/gallery-ijI0kt_X.css">
+</head>
+<body>
+  <header><nav>
+    <a class="brand" href="../"><svg width="30" height="28" viewBox="0 0 30 28" aria-hidden="true">
+      <path d="M2 25 12 3 28 25Z M2 25 15 16 28 25 M15 16 12 3" fill="#d1efea" stroke="currentColor" stroke-width="2"/>
+    </svg>ParaWeb</a>
+    <span>Dynamics gallery</span>
+    <a href="#method">Method</a><a href="../playground/">Playground ↗</a>
+  </nav></header>
+  <main>
+    <h1>Do hard cases transfer?</h1>
+    <p class="lead">Two elastic materials, matched at rest. A near collapse can force tiny Newton steps in both. A finely tuned cancellation can disappear when you switch materials.</p>
+    <div class="explorer">
+      <aside><h2>Experiments</h2><div id="families"></div></aside>
+      <article id="experiment" aria-label="Selected experiment"></article>
+    </div>
+    <section id="method">
+      <h2>How to read the experiments</h2>
+      <div class="columns">
+        <div><h3>Two kinds of step</h3>
+          <p>PolyFEM advances physical time by <b>h</b> with implicit Euler. Within each solve, PolySolve tries a fraction <b>α</b> of a Newton direction, halving until Armijo accepts. A tiny α may still produce a large displacement. A small residual can still leave a poor trajectory.</p>
+          <p>Every replay uses the upstream WebAssembly engine, lumped unit density, P1 triangles, no contact, no gravity and no external loads. Open a row to rerun it in v1. Longer runs may take a few seconds.</p></div>
+        <div><h3>Matching the material laws</h3>
+          <p>Let C = FᵀF, J = det F and L = (tr C − 2)/2 − log J. Corrected squared strain uses ‖C − I‖² + μL. Neo-Hookean uses GL + λ(log J)²/2. All energies require J &gt; 0.</p>
+          <p>Taking G = 4 + μ and ν = 0 matches the full linearized tensor at rest. The optional ν = 0.3 comparison sets G = (8 + 2μ)/3.5 to match vertical stiffness only. Large compression can separate these laws sharply.</p></div>
+      </div>
+      <details><summary>Derivations and limitations</summary>
+        <h3>Converging vertices</h3>
+        <p>For a free mesh with first predictor Y, stationary positions X and mass M, rotation invariance implies HΩX = MΩY. Here H is the Hessian of ½‖X − Y‖²<sub>M</sub> + h²E(X) and Ω rotates by 90°. The next step starts with the same H. Projecting its Newton equation gives ‖δ‖<sub>M</sub> ≥ |⟨ΩX,X₀⟩<sub>M</sub>| / ‖Y‖<sub>M</sub>. When the numerator stays finite and away from zero, the direction grows like 1/p or faster. Decreasing trials stay bounded, so α must shrink at least proportionally to p. This uses the unmodified Newton direction and exact stationarity.</p>
+        <h3>Vertical impact</h3>
+        <p>For a unit triangle with both base vertices pinned, the centered vertical kick preserves symmetry. With W(q) evaluated at F = diag(1,q), the conserved energy per area is W(q) + v²/6. The exact turn solves W(q*) = V²/6. For 0 &lt; q &lt; 1, the derivative of corrected minus matched neo energy is 4(q² − 1)²/q &gt; 0. Both vanish at one. Thus an equally fast kick always compresses corrected strain further. This orders exact depths alone.</p>
+        <p>For the equal-depth runs, convexity on the vertical path makes each backward Euler step lose at least (Δv)²/6 in energy. To reach g = 1.1q* or below requires h ≤ √[6(W(q*) − W(g))] / (−3W′(g)), because Δv = −3hW′. The tighter measured crossings come from an independent scalar solve of those same equations. Grid alignment can change the first passing count. The tests concern minimum height, not full trajectory accuracy.</p>
+        <h3>Local curvature</h3>
+        <p>The clock τ = 1/√(3W″(q*)) measures stiffness at the turn. For the two fully matched models the leading singular energy is a multiple of −log q. With height in units of q* and time in units of τ, the limiting equation is y″ = 1/y for both. The ν = 0.3 comparison also has a log-squared term.</p>
+      </details>
+      <h3>Download measurements</h3>
+      <div id="downloads"></div>
+    </section>
+  </main>
+</body>
+</html>
