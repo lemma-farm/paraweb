@@ -1,0 +1,83 @@
+# [Dynamics gallery](https://lemma-farm.github.io/paraweb/gallery/)
+
+These paired experiments ask when a difficult neo-Hookean example stays difficult under trace-corrected squared strain. Every gallery replay uses the upstream WebAssembly engine, implicit Euler, P1 triangles of unit density, lumped mass, SparseLU and ordinary Armijo halving. The Newton cap is 50. Gravity and contact are off. Only the converging loads family applies external forces.
+
+We separate three questions.
+
+* How small a fraction α of a Newton direction can the line search accept?
+* Is a stationary frame a sensible solution of the discrete minimization?
+* How small a physical step h does the motion need?
+
+The numerical search is finite. A single triangle already exhibits all three problems. Taking a parameter close to cancellation or increasing the kick can make the sample extremes arbitrarily misleading as estimates of a universal worst case.
+
+## Normalization
+
+Write L = (tr C − 2)/2 − log J, C = FᵀF and J = det F > 0. Compare ‖C − I‖² + μL against GL + λ(log J)²/2. For small symmetric strain e, the leading terms are (4 + μ)‖e‖² and G‖e‖² + λ(tr e)²/2. Thus G = 4 + μ, ν = 0 matches the full linearized tensor. The axial control uses ν = 0.3 and G = (8 + 2μ)/3.5. This keeps 2G + λ unchanged. The strict-tolerance CSV also has an equal-μ control at ν = 0.3, labeled `neo`.
+
+For F = diag(1,q), write B, M and A for the corrected, full-match and axial-match energies. For 0 < q < 1,
+
+* (B − M)′ = 4(q² − 1)²/q > 0.
+* (A − M)′ = λ<sub>A</sub>(2 log q − q² + 1)/(2q) < 0.
+
+They all vanish at 1, so B < M < A in compression. For identical vertical kicks from rest the corrected model always reaches a deeper true turn than either neo-Hookean comparison. This result alone says nothing about Newton step length.
+
+## What transfers?
+
+| Experiment | Observation |
+| --- | --- |
+| [Same depth](https://lemma-farm.github.io/paraweb/gallery/?case=depth) | Matching the turn q* and local time τ = 1/√(3W″(q*)) gives a common 10% minimum-height transition near h/τ = 0.081 for q* ≤ 0.01. At q* = 0.0001 we found adjacent fail/pass crossings at h ≈ 4.69×10⁻⁶ for corrected strain and 2.09×10⁻⁶ for matched neo. See the [necessary bound and scalar extension](refinement/README.md). |
+| [Off-axis kicks](https://lemma-farm.github.io/paraweb/gallery/?case=oblique) | Across 128 pairs around the depth match q* = 0.001, both models passed at 0.075τ and missed at 0.085τ, with τ recomputed for the perturbed trajectory. At equal nominal speed and fixed h the two outcomes differed in all 128 pairs. See [reference integration and checks](refinement/neighbors.md). |
+| [Converging vertices](https://lemma-farm.github.io/paraweb/gallery/?case=focus) | Near a common predictor with p = 10⁻⁵ and h = 0.1, the central pair accepted α = 1/16384. Both needed α ≤ 1/8192 on all nine original positive twist and aspect combinations. When independently changing positions and velocities by up to 10% or 20%, no completed pair retained α ≤ 0.0001 in both laws. See the [rotation argument and zero-twist control](transfer/README.md). |
+| [Compressed spin](https://lemma-farm.github.io/paraweb/gallery/?case=nearby&name=spin&mode=vectors&cut=0.0001) | Across both radii all 96 velocity-only draws gave α = 2⁻²⁴ for neo and 1 for corrected strain. With geometry changes, none of the 96 neo runs retained α ≤ 0.0001. |
+| [Strip 5](https://lemma-farm.github.io/paraweb/gallery/?case=nearby&name=strip) | Both needed α ≤ 1/8 on 48/48 joint draws at 10% and 45/48 at 20%. For square 17 the same threshold held for corrected strain alone on 47/48 draws at each radius. |
+
+The full survey compares 768 seeded inputs. For the full tangent match, 213/243 neo runs with a deformation change of at least 0.25 upon halving h also met that threshold in corrected strain. At threshold 1 it was 10/20. Among pairs with both coarse runs complete, 42/50 with any significant neo backtracking also backtracked under corrected strain. Only four had neo α ≤ 1/8, with two also meeting that threshold under corrected strain. Counts depend on the input distribution, stopping criteria and cutoffs.
+
+## Two useful diagnostics
+
+**Soft apex.** Write F = [[a,s],[0,z]], q = (μ/12)^(1/4), a = √5 q, A = H²/(3h²). The apex starts at s = 0, z = q. Dividing by reference area, the two diagonal curvatures of the corrected incremental potential in (s,z) are A + 4(a² + q² − 1) + μ and A + 12q² − 4 + μ + μ/q². They coincide, with zero off-diagonal. Set A = 4 − μ − 2√(12μ) + ε. The initial matrix is εI. Its condition number is one while its inverse norm is 1/ε. The nonzero vertical gradient produces an enormous initial direction, so a decreasing trial needs α = O(ε). Here μ = 0.1. At ε = 10⁻⁸ the accepted fraction is 2⁻²⁸. A 1% height increase raises the curvature by about 0.034. At ε = 10⁻¹⁰ the very first direction has no accepted trial and the solver falls back. This is a tuned line-search stress test.
+
+**Radial collapse.** The free unit equilateral has circumradius R = 1/√3. For exactly radial velocities conservation of energy and symmetry require a positive scale throughout continuous motion. A negative signed scale is a half-turn, with positive endpoint J = c². The straight chord passes through J = 0. Write the predictor as bI. At the first step b = 1 − hV/R, then b = 2cₙ − cₙ₋₁. In the rotational path F = cR(θ), the inertial potential per area is R²(c² + b² − 2bc cos θ)/(2h²). Its angular curvature is R²bc/h². A stationary frame with bc < 0 is unstable to rotation. The gallery checks all physical steps and reports the first sign change, or a saddle if there is no sign change. With spin, only the signed components and minimum chord determinant are shown. Physical rotation is then possible.
+
+## Corpus and measurement files
+
+* [families.csv](families.csv) has 1,401 dynamical runs. [families.js](families.js) sets all parameters. The time series for uniform refinement use T = 3/ω, ω² = 3(8 + 2μ). At fixed normalized kick the two neo controls repeat dimensionless dynamics across μ. The near-turn windows start at 5q* and run for 8τ. They dilate lengths and time by the same power of two to fit the editor. The CSV h is in unit-height coordinates, and the window tolerance is 10⁻⁹ times the squared scale. Other tolerances are 10⁻⁸, except 10⁻¹⁰ for the soft apex.
+* [survey.csv](survey.csv) has 2,304 rows from 4,608 solves at tolerance 10⁻⁶. Six shapes each use 128 draws. Even indices start undeformed and odd indices start with affine prestrain. [scenes.js](scenes.js) specifies the generator, speed and geometry choices. The difference is the maximum Frobenius distance between deformation gradients at corresponding physical times over six steps versus twelve half steps. This measures sensitivity. It cannot certify time accuracy. One coarse and one refined solve stopped early. Only comparisons requiring the missing values exclude those pairs.
+* [strict.csv](strict.csv) contains 3,072 coarse runs at tolerance 10⁻¹⁰. Of 293 early stops, 292 had a last recorded pre-update gradient below 10⁻⁶. Raw minimum fractions include tiny numerical corrections. The filtered α uses only directions with initial free-gradient infinity norm above 10⁻⁶, defaulting to 1 when no qualifying step shortened. Only completed frames contribute. Peak counts search directions, including fallback attempts. The replay columns use one-based physical steps and zero-based iteration and trial indices.
+* [nearby.csv](nearby.csv) has 2,896 rows from 4,448 solves. Eight centers have 48 draws for each of two relative radii. Seven have vector-only controls. Zero velocity and force vectors stay zero, so the unloaded stationary soft apex has only joint draws. Free triangle 15, square 17 and strip 5 use the survey settings. Focus and loads use tolerance 10⁻⁹. Spin, soft apex and radial collapse use 10⁻⁸. The force variant replaces each focus velocity by a constant load mv/h, matching the first predictor. Of 31 incomplete runs, 23 still stopped at tolerance 10⁻⁶. At that tolerance and half the failed step all 31 completed. At a quarter step one stopped again. These 93 retries keep the original duration.
+* [transfer/results.csv](transfer/results.csv) has 462 additional runs. [refinement/neighbors.csv](refinement/neighbors.csv) contains independent reference calculations with 16 fixed-step PolyFEM cross-checks. The scalar and two-coordinate reference runs are kept separate from upstream solver measurements.
+
+### What counts as a neighbor?
+
+For each velocity and applied load v draw a uniform disk offset with radius r‖v‖, using a uniform angle and square-root radial sampling. Reuse the same draws across materials, radii and vector-only controls. In the joint test, also draw vertex displacement directions for the rest and initial meshes. Scale all displacements together along that ray by bisection. On each element the affine map between the old and new rest triangles, and separately the map between old and new initial triangles, must differ from identity by at most r in operator norm. Also require
+
+$$
+\|(F'F^{-1})^T (F'F^{-1})-I\|_2 \le r .
+$$
+
+This bounds the relative change in the squared stretch of every material direction. Equivalently, (1−r)C ≤ C′ ≤ (1+r)C. The actual maximum of these constraints is targeted to r√U for uniform U. This is a specified distribution on perturbation rays. It is not uniform in the full mesh configuration space. The off-axis experiment instead varies width and height independently with zero initial strain.
+
+## Reproduce
+
+From the repository root with Node 20.19+ and g++ available, run the following. Batch jobs cache individual compressed traces under `.tools/search/`. Use an empty cache to remeasure after changing a generator or engine. For parallel execution the batch and transfer scripts accept a zero-based shard number and a common shard count as the last two arguments. Wait for every shard before reporting.
+
+```bash
+npm --prefix paraweb ci
+for group in survey resolution experiments windows robustness; do
+  node paraweb/gallery/run.mjs "$group"
+done
+node paraweb/gallery/retry.mjs
+node paraweb/gallery/summarize.mjs
+node paraweb/gallery/transfer/sweep.mjs
+node paraweb/gallery/transfer/sweep.mjs report > paraweb/gallery/transfer/results.csv
+node paraweb/gallery/refinement/refine.mjs --check-polyfem > paraweb/gallery/refinement/results.json
+g++ -std=c++17 -O3 paraweb/gallery/refinement/neighbors.cpp -o .tools/apex-neighbors
+.tools/apex-neighbors > paraweb/gallery/refinement/neighbors.csv
+node paraweb/gallery/refinement/check-neighbors.mjs
+node --test paraweb/tests/*.test.mjs paraweb/tests/reference/*.test.mjs
+node paraweb/tests/reference/compare-upstream.mjs
+npm --prefix paraweb run build
+npm --prefix paraweb run preview
+```
+
+Open `/gallery/`. The v1 link stores the original experiment inputs and replay selection. No scene format or solver change is needed.

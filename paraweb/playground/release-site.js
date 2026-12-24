@@ -44,7 +44,13 @@ export function playgroundRelease({ homepage = false } = {}) {
       const html = await readFile(entry, 'utf8');
       await writeFile(resolve(dir, 'index.html'), html.replaceAll('../assets/', './assets/'));
       const assets = resolve(out, 'assets');
-      if (homepage) await rename(assets, resolve(dir, 'assets'));
+      if (homepage) {
+        // The public build keeps shared chunks with the matching v1 engine.
+        const gallery = resolve(out, 'gallery/index.html');
+        const page = await readFile(gallery, 'utf8');
+        await writeFile(gallery, page.replaceAll('../assets/', '../' + playgroundVersion + '/assets/'));
+        await rename(assets, resolve(dir, 'assets'));
+      }
       else await cp(assets, resolve(dir, 'assets'), { recursive: true });
       await rename(resolve(out, 'polyfem-engine'), resolve(dir, 'polyfem-engine'));
       await cp(resolve(out, 'third-party-notices.txt'), resolve(dir, 'third-party-notices.txt'));

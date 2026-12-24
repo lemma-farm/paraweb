@@ -35,6 +35,7 @@ header {
   color: var(--accent);
   text-decoration: none;
 }
+.back + .back { margin-left: 1em; }
 .back:hover {
   text-decoration: underline;
 }
