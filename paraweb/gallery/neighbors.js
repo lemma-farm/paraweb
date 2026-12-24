@@ -4,8 +4,8 @@ import { gradient } from './measure.js';
 
 export const centers = {
   focus: 'Converging vertices', force: 'Converging loads', spin: 'Compressed spin',
-  flat: 'Soft apex', radial: 'Radial collapse', free: 'Free triangle 15',
-  square: 'Square 17', strip: 'Strip 5',
+  flat: 'Soft apex', radial: 'Radial collapse', free: 'Free triangle in shear',
+  square: 'Folding square', strip: 'Narrow clamped strip',
 };
 
 function center(name, material) {

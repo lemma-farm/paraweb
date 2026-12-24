@@ -11,22 +11,36 @@
     <a class="brand" href="../"><svg width="30" height="28" viewBox="0 0 30 28" aria-hidden="true">
       <path d="M2 25 12 3 28 25Z M2 25 15 16 28 25 M15 16 12 3" fill="#d1efea" stroke="currentColor" stroke-width="2"/>
     </svg>ParaWeb</a>
-    <span>Dynamics gallery</span>
+    <a class="home" href="./">Dynamics gallery</a>
     <a href="#method">Method</a><a href="../playground/">Playground ↗</a>
   </nav></header>
   <main>
-    <h1>Do hard cases transfer?</h1>
-    <p class="lead">Two elastic materials, matched at rest. Aiming the vertices at almost the same point can force tiny Newton steps in both. A finely tuned cancellation can disappear when you switch materials.</p>
+    <div id="home" hidden>
+      <h1>Small meshes, surprising motion</h1>
+      <p class="lead">What makes a simulation hard? Follow a corner, compare the two materials and change one thing at a time. Every preview uses saved solutions.</p>
+      <div class="legend"><span class="key matched">Neo-Hookean</span><span class="key balanced">Corrected squared strain</span><span>Dashed lines show the start and vertex paths.</span></div>
+      <details class="findings"><summary>When does a hard example carry over to the other material?</summary>
+        <div>
+          <p><a href="?case=survey&amp;metric=difference&amp;cut=0.25">Changing the time step</a> strongly changed the motion in both laws for 213 of 243 sensitive neo-Hookean examples. With a stricter cutoff the overlap fell to 10 of 20. The meshes and stiffness at rest were matched.</p>
+          <p><a href="?case=survey&amp;metric=alpha&amp;cut=0.125">Short Newton steps</a> told a different story. At α ≤ 1/8, only 2 of 4 hard neo-Hookean examples were hard for both. At the shortest significant update in 72 of 78 hard corrected-strain examples the full move would invert a triangle. This happened in just 1 of 4 for neo-Hookean.</p>
+          <p><a href="?case=oblique">At a rebound</a> the useful clock comes from the stiffness at the turn. Over 128 perturbed pairs with a matched target depth, both laws passed the 10% height test at 0.075 of that time scale. Both missed at 0.085.</p>
+        </div>
+      </details>
+      <section id="collection" aria-label="Experiments"></section>
+    </div>
+    <div id="detail" hidden>
+    <div class="return"><a href="./">← All experiments</a><select id="jump" aria-label="Experiment"></select></div>
     <div class="explorer">
       <aside><h2>Experiments</h2><div id="families"></div></aside>
       <article id="experiment" aria-label="Selected experiment"></article>
+    </div>
     </div>
     <section id="method">
       <h2>How to read the experiments</h2>
       <div class="columns">
         <div><h3>Two kinds of step</h3>
           <p>PolyFEM advances physical time by <b>h</b> with implicit Euler. Within each solve, PolySolve tries a fraction <b>α</b> of a Newton direction, halving until Armijo accepts. A tiny α may still produce a large displacement. A small residual can still leave a poor trajectory.</p>
-          <p>Every replay uses the upstream WebAssembly engine, lumped unit density, P1 triangles, no contact, no gravity and no external loads except in the converging loads experiment. Open a row to rerun it in v1. Longer runs may take a few seconds.</p></div>
+          <p>Every replay uses the upstream WebAssembly engine, lumped unit density, P1 triangles, no contact, no gravity and no external loads except in the converging loads experiment. Motion shows saved physical frames. Off-axis previews use an independent two-coordinate solver through the first turn. Newton shows accepted iterates in a single solve. Select Replay to run the full experiment in v1. Longer runs may take a few seconds.</p></div>
         <div><h3>Matching the material laws</h3>
           <p>Let C = FᵀF, J = det F and L = (tr C − 2)/2 − log J. Corrected squared strain uses ‖C − I‖² + μL. Neo-Hookean uses GL + λ(log J)²/2. All energies require J &gt; 0.</p>
           <p>Taking G = 4 + μ and ν = 0 matches the full linearized tensor at rest. The optional ν = 0.3 comparison sets G = (8 + 2μ)/3.5 to match vertical stiffness only. Large compression can separate these laws sharply.</p></div>

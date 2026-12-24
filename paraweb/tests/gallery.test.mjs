@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { readState } from '../playground/state.js';
-import { parse, paired, replay } from '../gallery/data.js';
+import { gunzipSync } from 'node:zlib';
+import { collection, traceKey } from '../gallery/archive.js';
+import { stories, storyRows } from '../gallery/stories.js';
+import { parse, paired, replay, setup } from '../gallery/data.js';
 import { chordMin, gradient } from '../gallery/measure.js';
 import { law, turningPoint } from '../gallery/families.js';
 import { centers, distance, neighbor } from '../gallery/neighbors.js';
@@ -98,4 +101,91 @@ test('radial diagnosis distinguishes positive endpoint area from a valid reversa
   assert.equal(b.at(-1).flip,39);
   assert.equal(rows.find(r=>r.material==='matched' && r.n===1).saddle,1);
   assert.ok(families.filter(r=>r.spin>0).every(r=>!r.saddle && !r.flip));
+});
+
+const archive = group => JSON.parse(gunzipSync(readFileSync(
+  new URL('../gallery/stored/'+group+'.bin',import.meta.url))));
+const corpus={families,transfer,survey,nearby,oblique};
+
+test('stored PolyFEM movies have every completed frame and the correct free vertices', () => {
+  let total=0;
+  for (const [group,rows] of Object.entries({families,transfer,survey,nearby})) {
+    const records=archive(group);
+    const keys=new Set();
+    for (const row of rows) {
+      for (const half of group==='survey'||row.mode==='joint'?[false,true]:[false]) {
+        const {scene}=setup(row,half), key=traceKey(row,half), record=records[key];
+        keys.add(key);
+        assert.equal(collection(row),group);
+        assert.ok(record,key);
+        if (!half) assert.equal(record.length,row.completed??row.stepsCompleted,key);
+        if (half && !row.fineStopped) assert.equal(record.length,scene.params.steps,key);
+        const size=1+2*(scene.rest.length-scene.pinned.length);
+        for (const step of record) {
+          assert.ok(step.length>0);
+          for (const v of step) {
+            assert.ok(v[0]===null || v[0]>0 && v[0]<=1);
+            const cut=v[0]!==null && v[0]<1;
+            assert.equal(v.length,size+(cut?1:0),key);
+            assert.ok(v.slice(1,size).every(Number.isFinite),key);
+            if (cut) {
+              assert.ok(Number.isFinite(v.at(-1).J) && v.at(-1).travel>0,key);
+              assert.ok(v.at(-1).reason,key);
+            }
+          }
+        }
+        total++;
+      }
+    }
+    assert.equal(keys.size,Object.keys(records).length);
+  }
+  assert.equal(total,10919);
+});
+
+test('saved oblique samples reach the reported turn on all three grids', () => {
+  const records=archive('oblique');
+  assert.equal(Object.keys(records).length,oblique.length);
+  for (const row of oblique) {
+    for (const grid of ['at1000','at075','at085']) {
+      const {states,dt}=records[traceKey(row)][grid];
+      assert.ok(dt>0);
+      assert.equal(states[0][0],0);
+      assert.ok(states.every(([n,x,y],i)=>Number.isFinite(x) && y>0 && (!i||states[i-1][0]<n)));
+      assert.ok(Math.abs(states.at(-1)[2]/row.H/row.q/row[grid]-1)<1e-6);
+    }
+  }
+});
+
+test('featured pairs use exactly the physical poses from their archived runs', () => {
+  const covers=archive('covers'),packs={};
+  assert.equal(covers.length,stories.length);
+  for (const [i,story] of stories.entries()) {
+    for (const [j,row] of storyRows(story,corpus).entries()) {
+      const group=collection(row);
+      const full=(packs[group]??=archive(group))[traceKey(row)];
+      const physical=row.case ? {at1000:full.at1000} : full.map(step=>[step.at(-1)]);
+      assert.deepEqual(covers[i][j],[row,physical],story.title);
+    }
+  }
+});
+
+test('shortest significant Newton update distinguishes inversion from insufficient decrease', () => {
+  const records=archive('survey');
+  const hard=paired(survey,'matched','alpha',.125,true).flat(2).filter(r=>r.alpha<=.125);
+  for (const [material,n,inverted] of [['matched',4,1],['balanced',78,72]]) {
+    const rows=hard.filter(r=>r.material===material);
+    assert.equal(rows.length,n);
+    const moves=rows.map(r=>records[traceKey(r)][r.step-1].find(v=>v[0]===r.alpha && v.at(-1).significant).at(-1));
+    assert.equal(moves.filter(d=>d.J<0 && d.reason==='invalid or nonfinite').length,inverted);
+    assert.equal(moves.filter(d=>d.J>0 && d.reason==='insufficient decrease').length,n-inverted);
+  }
+  const neighbors=archive('nearby');
+  for (const [name,n] of [['square',94],['strip',189]]) {
+    const rows=nearby.filter(r=>r.name===name && r.mode==='joint' && r.radius && r.alpha<=.125);
+    assert.equal(rows.length,n);
+    for (const row of rows) {
+      const step=neighbors[traceKey(row)][row.step-1];
+      assert.ok(step.some(v=>v[0]===row.alpha && v.at(-1).significant && v.at(-1).J<0));
+    }
+  }
 });

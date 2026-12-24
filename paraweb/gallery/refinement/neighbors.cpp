@@ -5,6 +5,13 @@
 #include <iomanip>
 #include <iostream>
 #include <random>
+#include <array>
+#include <fstream>
+#include <vector>
+
+// The optional preview file contains accepted states up to the first turn.
+// Thin long trajectories by powers of two, retaining the actual step index.
+std::ofstream preview;
 
 struct State {
     double x, logq, u, v, t;
@@ -61,6 +68,8 @@ struct Apex {
     double minimum(double u, double v, double h) const {
         const double d = balanced ? 4 : 0, a = 3*h*h;
         double x = 0, q = 1;
+        std::vector<std::array<double,3>> samples;
+        unsigned n = 0, stride = 1;
         while (v < 0) {
             const double b = x + h*u, p = q + h*v, old = q, oldX = x;
             x = b;
@@ -92,13 +101,33 @@ struct Apex {
                 x -= (yy*rx-xy*ry)/det;
                 q -= (xx*ry-xy*rx)/det;
             }
+            if (preview.is_open()) {
+                if (n % stride == 0 || v >= 0) samples.push_back({double(n),oldX,old});
+                if (v >= 0) {
+                    preview << h;
+                    for (const auto &p : samples)
+                        preview << ' ' << p[0] << ' ' << p[1] << ' ' << p[2];
+                    preview << '\n';
+                }
+                if (samples.size() == 128) {
+                    for (unsigned j = 0; j < 64; ++j) samples[j] = samples[2*j];
+                    samples.resize(64);
+                    stride *= 2;
+                }
+                ++n;
+            }
             if (v >= 0) return old;
         }
         return q;
     }
 };
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc > 1) {
+        preview.open(argv[1]);
+        assert(preview.is_open());
+        preview << std::setprecision(10);
+    }
     std::mt19937 rng(29281);
     const auto unit = [&] { return (rng()+0.5)/4294967296.; };
     std::cout << std::setprecision(11)

@@ -29,9 +29,24 @@ They all vanish at 1, so B < M < A in compression. For identical vertical kicks 
 | [Off-axis kicks](https://lemma-farm.github.io/paraweb/gallery/?case=oblique) | Across 128 pairs around the depth match q* = 0.001, both models passed at 0.075τ and missed at 0.085τ, with τ recomputed for the perturbed trajectory. At equal nominal speed and fixed h the two outcomes differed in all 128 pairs. See [reference integration and checks](refinement/neighbors.md). |
 | [Converging vertices](https://lemma-farm.github.io/paraweb/gallery/?case=focus) | Near a common predictor with p = 10⁻⁵ and h = 0.1, the central pair accepted α = 1/16384. Both needed α ≤ 1/8192 on all nine original positive twist and aspect combinations. When independently changing positions and velocities by up to 10% or 20%, no completed pair retained α ≤ 0.0001 in both laws. See the [rotation argument and zero-twist control](transfer/README.md). |
 | [Compressed spin](https://lemma-farm.github.io/paraweb/gallery/?case=nearby&name=spin&mode=vectors&cut=0.0001) | Across both radii all 96 velocity-only draws gave α = 2⁻²⁴ for neo and 1 for corrected strain. With geometry changes, none of the 96 neo runs retained α ≤ 0.0001. |
-| [Strip 5](https://lemma-farm.github.io/paraweb/gallery/?case=nearby&name=strip) | Both needed α ≤ 1/8 on 48/48 joint draws at 10% and 45/48 at 20%. For square 17 the same threshold held for corrected strain alone on 47/48 draws at each radius. |
+| [Narrow clamped strip](https://lemma-farm.github.io/paraweb/gallery/?case=nearby&name=strip) | Both needed α ≤ 1/8 on 48/48 joint draws at 10% and 45/48 at 20%. For the split square the same threshold held for corrected strain alone on 47/48 draws at each radius. |
 
 The full survey compares 768 seeded inputs. For the full tangent match, 213/243 neo runs with a deformation change of at least 0.25 upon halving h also met that threshold in corrected strain. At threshold 1 it was 10/20. Among pairs with both coarse runs complete, 42/50 with any significant neo backtracking also backtracked under corrected strain. Only four had neo α ≤ 1/8, with two also meeting that threshold under corrected strain. Counts depend on the input distribution, stopping criteria and cutoffs.
+
+## What stopped the full Newton move?
+
+For each completed pair, take the earliest update reaching that run’s smallest significant α, and inspect its original full proposal. In the [full tangent survey](https://lemma-farm.github.io/paraweb/gallery/?case=survey&metric=alpha&cut=0.125), 767 pairs completed both coarse solves. Counting each law separately gives the following breakdown at α ≤ 1/8.
+
+| Material | Severe cuts | Full proposal had negative J | Positive J but insufficient decrease |
+| --- | ---: | ---: | ---: |
+| Neo-Hookean | 4 | 1 | 3 |
+| Corrected squared strain | 78 | 72 | 6 |
+
+The groups overlap on two pairs. These are counts on the sampled grid. The rejected endpoints belong to Newton’s line search. The minimum chord determinant between accepted physical frames is a separate measurement.
+
+**Clamped strip and split square.** The short span next to the clamp is 1/8, so a fixed relative displacement of its two ends gives eight times the displacement gradient across a unit span. At the unperturbed strip’s first update both full directions would invert both elements along the clamp. The worst full-trial J was −12.6 for neo-Hookean and −16.9 for corrected strain. Of 192 strip solves across both radii with joint perturbations, 189 met α ≤ 1/8. All 189 had a negative J in the corresponding full proposal. The square also produced a consistent mechanism but only for corrected strain. The log barrier coefficients are 0.01 and 4.01, despite equal stiffness near rest. Its second triangle compressed to 0.046% of rest area in the unperturbed corrected run. All 94 severe corrected cuts in the joint neighbors had negative full-trial J.
+
+**Free triangle in shear.** In [the free triangle](https://lemma-farm.github.io/paraweb/gallery/?case=survey&pair=free-15&metric=alpha&cut=0.125&group=1) the second Newton move in the first physical step costs ten halvings for neo-Hookean. Its full endpoint has J ≈ 138,000. The largest proposed displacement is 240.8 base lengths, reduced to 0.235. To check the mechanism use the saved trace before that update. For an unshifted Newton direction d, divide −slope by (area/3)‖d‖². This gives its incremental curvature relative to a translation, since the free triangle has equal lumped masses and the elastic energy is translation invariant. The ratios are 0.0002735 and 0.2910 for neo-Hookean and corrected strain at their respective second directions. The absolute cosine with the infinitesimal rotation of the centered current vertices is 0.986 for neo-Hookean. This is a soft, nearly rotational direction. The initial shapes agree but the first updates have already separated the two iterates.
 
 ## Two useful diagnostics
 
@@ -57,6 +72,16 @@ $$
 
 This bounds the relative change in the squared stretch of every material direction. Equivalently, (1−r)C ≤ C′ ≤ (1+r)C. The actual maximum of these constraints is targeted to r√U for uniform U. This is a specified distribution on perturbation rays. It is not uniform in the full mesh configuration space. The off-axis experiment instead varies width and height independently with zero initial strain.
 
+## Saved previews
+
+[The gallery](https://lemma-farm.github.io/paraweb/gallery/) initially fetches a small set of paired poses for the featured cards. Opening an experiment loads one measurements file and one pack of saved solutions. The parameter controls then browse that pack locally. Motion scrubs physical time. Newton scrubs accepted updates for the selected step and opens on the smallest significant fraction there. Half h switches grids at corresponding physical times, rounding to a coarse frame on the way back. Replay opens the original scene in the upstream v1 engine with all trials.
+
+The files in `stored/` are gzip-compressed JSON. The four PolyFEM packs contain 10,919 records including refined grids and the completed portions of early stops. Keys come from [archive.js](archive.js). Within each record, each completed step lists accepted updates in order. An update contains α and the free vertex coordinates in scene order, rounded to eight significant digits. A null α stores the final pose for a step without updates. Shortened updates append the full proposal’s minimum J, maximum vertex travel, rejection reason and significance flag. Measurements and rejection diagnostics use the original solver values before coordinate rounding. A failed search without an accepted update is visible in the full replay.
+
+The off-axis pack contains 512 independent two-coordinate cases on three grids. It samples backward Euler positions through the first minimum, keeping the step number and the last sample. The two players align by progress to the turn. The continuous RK4 reference provides the target height. The Replay link uses the fixed-step PolyFEM cross-check scene.
+
+Run `node paraweb/gallery/covers.mjs` after changing the featured selection in [stories.js](stories.js). It reads the saved packs and needs no solver run.
+
 ## Reproduce
 
 From the repository root with Node 20.19+ and g++ available, run the following. Batch jobs cache individual compressed traces under `.tools/search/`. Use an empty cache to remeasure after changing a generator or engine. For parallel execution the batch and transfer scripts accept a zero-based shard number and a common shard count as the last two arguments. Wait for every shard before reporting.
@@ -72,8 +97,10 @@ node paraweb/gallery/transfer/sweep.mjs
 node paraweb/gallery/transfer/sweep.mjs report > paraweb/gallery/transfer/results.csv
 node paraweb/gallery/refinement/refine.mjs --check-polyfem > paraweb/gallery/refinement/results.json
 g++ -std=c++17 -O3 paraweb/gallery/refinement/neighbors.cpp -o .tools/apex-neighbors
-.tools/apex-neighbors > paraweb/gallery/refinement/neighbors.csv
+.tools/apex-neighbors .tools/oblique-poses.txt > paraweb/gallery/refinement/neighbors.csv
 node paraweb/gallery/refinement/check-neighbors.mjs
+node paraweb/gallery/store.mjs
+node paraweb/gallery/covers.mjs
 node --test paraweb/tests/*.test.mjs paraweb/tests/reference/*.test.mjs
 node paraweb/tests/reference/compare-upstream.mjs
 npm --prefix paraweb run build

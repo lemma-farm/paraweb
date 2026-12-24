@@ -15,7 +15,7 @@ export function parse(text) {
 
 const cases = new Map([...experiments(), ...windows()].map(o => [o.key, o.scene]));
 
-export function replay(row, half = false) {
+export function setup(row, half = false) {
   let scene, { step, iteration = 0, trial = 0 } = row;
   let detail = true;
   if (row.key) {
@@ -44,9 +44,12 @@ export function replay(row, half = false) {
   }
   if (row.stopped) { step = row.completed+1; trial = iteration = 0; }
   if (half) { step *= 2; detail = false; iteration = trial = 0; }
-  return '../' + playgroundVersion + '/' + encodeState(scene, {
-    mode:'replay', step, iteration, trial, detail, lineSteps:detail,
-  });
+  return { scene, view: { mode:'replay', step, iteration, trial, detail, lineSteps:detail } };
+}
+
+export function replay(row, half = false) {
+  const {scene, view} = setup(row,half);
+  return '../' + playgroundVersion + '/' + encodeState(scene,view);
 }
 
 export function paired(rows, model, field, threshold, low) {

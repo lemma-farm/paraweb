@@ -1,3 +1,5 @@
+import { preview, stopPreview } from './motion.js';
+import { shapeNames, showGallery, pairTitle, pairId, observation, rank, pairBrowser } from './browse.js';
 import { parse, replay, paired } from './data.js';
 import { draw, fmt } from './plot.js';
 import { centers } from './neighbors.js';
@@ -41,8 +43,9 @@ const introductions = {
   radial:['A half-turn or a saddle?','Shoot the corners of a free equilateral triangle inward. With zero spin, exact dynamics preserve a positive scale. The solver can stop at an unstable positive scale or jump to a half-turn. Both endpoints have positive area.'],
 };
 const query = new URLSearchParams(location.search);
-let panel = Object.hasOwn(panels, query.get('case')) ? query.get('case') : 'focus';
-let data, chart, params = Object.fromEntries(query);
+let panel = Object.hasOwn(panels, query.get('case')) ? query.get('case') : null;
+const data={};
+let chart, params = Object.fromEntries(query);
 function choose(id, label, options, initial, format = String) {
   const value = options.find(x => String(x) === params[id]) ?? initial;
   params[id] = String(value);
@@ -76,6 +79,43 @@ function controls() {
   return '<div class="controls">'+html+'</div>';
 }
 
+function explain([a,b]) {
+  const ratio = v=>fmt(v)+'×';
+  switch(panel) {
+    case 'focus':
+      if (a.subdivisions>1) return 'Shorter time steps change where the vertices aim. They no longer meet in the first predictor, so the shared rotational cancellation can disappear.';
+      if (!a.parameter) return 'All corners aim at one point. The first coarse solve cannot prefer one angle over another. The next predictor can point through the center, allowing an unphysical half-turn.';
+      if (!a.angle) return 'No twist means the kick is radial. On an equilateral triangle the weak rotation mode has almost no torque to excite it. Compare with a twist of 0.2 radians.';
+      return 'Near the center, a tiny twist chooses the orientation of the whole triangle. The next solve inherits little resistance to rotation, so Newton proposes a huge turn. Set the twist to zero to remove that push.';
+    case 'spin':
+      return 'Inertia and elastic compression almost cancel in the neo-Hookean rotation mode at scale 0.5. Newton divides by a number close to zero. A 1% change in scale breaks that cancellation.';
+    case 'flat':
+      if (a.offset) return 'Increasing the height changes the balance between inertia and elasticity. Both directions gain curvature and the tiny Newton fraction seen at zero extra height can disappear.';
+      return 'A condition number compares the stiffest and softest directions. At the tuned height both are equally soft, so the ratio is one. Dividing by either tiny curvature gives an enormous first move.';
+    case 'radial':
+      if (a.spin) return 'The sideways kick supplies angular momentum. A rotation can now be genuine, so a change of sign alone cannot diagnose a bad step.';
+      return a.flip || b.flip ? 'The solver checks the endpoints. A triangle can land upside down with positive area even though purely radial motion would have to pass through zero area to get there.' :
+        a.saddle || b.saddle ? 'Forces can balance at an unstable orientation. A small rotation lowers the step objective even though Newton sees a tiny residual.' :
+          'Radial motion must stay on the original side of the center. Raise the speed or use fewer steps to see when a half-turn becomes tempting to the solver.';
+    case 'kick':
+      return 'The materials agree on small stretches. Under compression the corrected law pushes back less, so it travels deeper into the stiff region. Its computed minimum height is '+ratio(b.ratio)+' the true value, versus '+ratio(a.ratio)+' for neo-Hookean.';
+    case 'depth':
+      return 'A deeper turn concentrates the reversal into less time. Even with the exact same target height the models need different kicks and different time steps. The controlling quantity is stiffness at the turn.';
+    case 'window':
+      return 'Both materials push back sharply at the turn. Scaling time by that local stiffness brings the two rebound errors close together for the full tangent match.';
+  }
+}
+function showMotion(rows,options) {
+  const el=$('movie');
+  preview(el,rows,{...options,newton:params.view==='newton',onMode(newton){
+    if (newton) params.view='newton'; else delete params.view;
+    persist();
+  }}).catch(e=>{
+    el.textContent='Saved frames unavailable. The full replay links below still work.';
+    console.error(e);
+  });
+}
+
 function sweep() {
   const picks = controls();
   const match = isTransfer()?'matched':params.model;
@@ -106,12 +146,14 @@ function sweep() {
   if (index<0) index = values.indexOf(preferred);
   const log = !['radial','window'].includes(panel);
   article.innerHTML = title(...introductions[panel])+picks+
-    `<div class="chart"><div class="chart-head"><strong>${yLabel}${log?' · log scale':''}</strong>
+    `<label class="slide sweep-control">${xLabel}<input type="range" min="0" max="${values.length-1}" value="${index}" id="index"><output id="value" for="index"></output></label>
+      <div id="movie"></div><p class="insight" id="insight"></p>
+      <div class="chart"><div class="chart-head"><strong>${yLabel}${log?' · log scale':''}</strong>
       <span class="legend">${key(match)}${key('balanced')}</span></div>
       <svg class="plot" role="img" aria-label="${yLabel} by ${xLabel}"></svg>
-      <label class="slide">${xLabel}<input type="range" min="0" max="${values.length-1}" value="${index}" id="index"><output id="value" for="index"></output></label></div>
+      </div>
       <div id="result" aria-live="polite"></div>`;
-  const svg = article.querySelector('svg');
+  const svg = article.querySelector('.plot');
   const lines = series.map(line=>line.map(r=>r[field]));
   chart = () => draw(svg,values,lines,index,log);
   function select(i) {
@@ -120,7 +162,12 @@ function sweep() {
     $('index').value = index;
     $('value').value = fmt(values[index]);
     chart();
-    $('result').innerHTML = details(series.map(line=>line[index]));
+    const rows = series.map(line=>line[index]);
+    showMotion(rows);
+    $('insight').textContent=explain(rows);
+    const neighbors=['focus','spin','radial','flat'].includes(panel)
+      ? `<div class="related"><a href="?case=nearby&name=${panel}&center=1&metric=alpha&cut=0.0001">Explore perturbations of the reference case →</a></div>` : '';
+    $('result').innerHTML = details(rows)+neighbors;
     for (const button of article.querySelectorAll('[data-steps]')) button.onclick = () => {
       params.n = button.dataset.steps;
       render();
@@ -201,12 +248,22 @@ const metrics = {
   minJ: ['Minimum J', [.5,.1,.01,.001], .1, true],
   chord: ['Minimum chord J', [0,.001,.01,.1], .001, true],
 };
-const shapeNames = {tip:'Pinned base', hinge:'Single pin', free:'Free triangle', square:'Square', fan:'Fan', strip:'Strip'};
+
 function compareRows(rows, halves) {
   return table(['Material','Min α','Peak iterations','Min J',...(halves?['Change at h/2']:[]),'Playground'],
     rows.map(r => [key(r.material), ...[r.alpha,r.peak,r.minJ,...(halves?[r.difference]:[])].map(v=>r.stopped?'Stopped':fmt(v)),
       link(r)+(halves?' '+link(r,true):'')]));
 }
+const nearbyInsight = {
+  strip:'The first strip next to the clamp is only 1/8 of the mesh width. A sideways displacement across it creates eight times the displacement gradient of the same displacement across a unit span. At α ≤ 1/8, both laws backtracked in 45 of 48 joint draws at 20%. Every qualifying run proposed an inverted element.',
+  square:'The corrected law has a weak barrier against collapse here. At both radii, 47 of 48 joint draws needed α ≤ 1/8 for corrected strain alone. All 94 of those full moves inverted a triangle.',
+  free:'Here the problem is excess energy. In the unperturbed example, one neo-Hookean direction would move a vertex about 241 base lengths. Its area stays positive. The 1/1,024 fraction shrinks the vertex move to 0.235.',
+  spin:'Changing velocity preserves the initial Hessian. All 96 velocity-only neo-Hookean runs needed α = 2⁻²⁴. Perturbing geometry changes the curvature. None of the 96 joint neo-Hookean runs needed α ≤ 0.0001.',
+  focus:'A nearly point-sized prediction leaves the angle weakly constrained. Altering the velocities independently by even a few percent can overwhelm the original predictor scale of 0.00001.',
+  force:'The constant load gives the same first prediction as the converging kick from rest. Independent changes in load can separate the predicted corners and restore resistance to rotation.',
+  radial:'The center has perfectly radial velocities. Small independent offsets add angular momentum, so a change of orientation can now be genuine. Compare the path between frames and the result at half h.',
+  flat:'The unperturbed apex starts with two almost zero curvatures. Moving the vertices spoils the balance between inertia and elasticity. The zero initial velocities stay zero.',
+};
 function statistics(local) {
   let picks = '', rows, base, subtitle = '';
   if (local) {
@@ -251,23 +308,40 @@ function statistics(local) {
   const stops = rows.filter(r=>[params.model,'balanced'].includes(r.material) && (r.stopped || r.fineStopped));
   if (stops.length) subtitle += '<details><summary>Inspect incomplete runs ('+stops.length+')</summary>'+
     table(['Scene','Material','Grid','Playground'],stops.map(r=>[
-      local?'Draw '+(r.i+1):shapeNames[r.shape]+' '+r.i, key(r.material),r.stopped?'h':'h/2',link(r,!r.stopped),
+      local?'Strain change '+fmt(r.strain*100)+'%':shapeNames[r.shape]+' · speed '+r.speed, key(r.material),r.stopped?'h':'h/2',link(r,!r.stopped),
     ]),false)+'</details>';
-  const selected = groups[group];
-  const examples = selected.map(([r])=>local?String(r.i):r.shape+'-'+r.i);
-  const select = choose('pair','Inspect a pair',examples,examples[0],x=>local?'Draw '+(+x+1):shapeNames[x.split('-')[0]]+' '+x.split('-')[1]);
-  const pair = selected[examples.indexOf(params.pair)];
-  const meta = local ? `Measured geometry change ${fmt(100*pair[0].shape)}% · squared stretch change ${fmt(100*pair[0].strain)}%` :
-    `${pair[0].triangles} triangle(s) · h = ${pair[0].h} · speed ${pair[0].speed} · μ = ${fmt(pair[1].mu)} · G = ${fmt(pair[0].mu)}`;
+  const selected = rank(groups[group],params.metric);
+  const position = Math.max(0,selected.findIndex(([r])=>pairId(r)===params.pair));
+  const showCenter = local && params.center==='1';
+  const neighbor=selected[position];
+  const pair=showCenter ? base : neighbor;
+  params.pair=pairId(neighbor[0]);
+  const meta = local ? (showCenter?'Unperturbed reference · '+centers[params.name]:
+    `Measured geometry change ${fmt(100*pair[0].shape)}% · squared stretch change ${fmt(100*pair[0].strain)}%`) :
+    `${shapeNames[pair[0].shape]} · ${pair[0].triangles} element${pair[0].triangles===1?'':'s'} · h = ${pair[0].h} · speed ${pair[0].speed} · μ = ${fmt(pair[1].mu)} · G = ${fmt(pair[0].mu)}`;
+  const heading=showCenter ? centers[params.name] : pairTitle(pair);
+  const toggle=local ? `<button id="center" aria-pressed="${showCenter}">${showCenter?'View selected neighbor':'View original'}</button>` : '';
   article.innerHTML = (local ?
-    title('Does the example survive perturbation?', 'Choose a center and compare 48 paired neighbors. Switch between geometry plus vectors and vectors alone to see what the example depends on.') :
-    title('Where do the two materials agree?', 'Each pair has the same mesh, initial pose, velocity, pins and time step. Choose a test and a threshold, then select a group to inspect individual runs.')) +
+    title('Does the example survive perturbation?', 'Compare 48 paired neighbors. Vary only the kicks and loads, or change triangle shapes too.') :
+    title('Where do the two materials agree?', 'Each pair shares the mesh, initial pose, velocity, pins and time step. Choose a group to inspect its runs.')) +
     `<div class="controls">${picks}</div><div class="counts">${controls}</div>`+outcome+
+    `<div id="selected"><div><h3>${heading}</h3><span class="foot">${meta}</span></div>${toggle}</div><div id="movie"></div>`+
+    '<p class="insight">'+(local?nearbyInsight[params.name]:observation(pair))+'</p>'+
+    '<div id="shelf"></div>'+(local?'<h3>Selected neighbor</h3>':'')+compareRows(neighbor,halves)+
     foot(`${completed} complete pairs · ${omitted} excluded for incomplete solves at a required resolution. ${details[params.metric]}`)+
-    (base ? '<h3>Unperturbed center</h3>'+compareRows(base,halves) : '')+
-    `<div class="controls">${select}<span class="foot">${meta}</span></div>`+compareRows(pair,halves)+subtitle;
+    (base ? '<h3>Unperturbed center</h3>'+compareRows(base,halves) : '')+subtitle;
+  showMotion(pair,{metric:params.metric});
+  if (local) $('center').onclick=()=>{
+    if (showCenter) delete params.center; else params.center='1';
+    render();
+  };
+  pairBrowser($('shelf'),selected,position,params.metric,id=>{
+    delete params.center;
+    params.pair=id; render();
+    if ($('selected').getBoundingClientRect().top<0) $('selected').scrollIntoView({block:'start'});
+  });
   for (const button of article.querySelectorAll('[data-group]')) button.onclick = () => {
-    params.group=button.dataset.group; delete params.pair; render();
+    params.group=button.dataset.group; delete params.pair; delete params.center; render();
   };
 }
 
@@ -279,7 +353,11 @@ function obliqueStudy() {
   const models = ['matched','balanced'];
   const keys = ['at1000','at075','at085'];
   const hits = (material,k) => rows.filter(r=>r.material===material && r[k]>1.1).length;
-  const select = choose('draw','Paired draw',Array.from({length:64},(_,i)=>i),0,i=>i+1);
+  const select = choose('draw','Apex kick',rows.filter(r=>r.material==='balanced')
+    .sort((a,b)=>a.u-b.u).map(r=>r.i),0,i=>{
+      const r=rows.find(v=>v.i===i && v.material==='balanced');
+      return (r.u<0?'Left ':'Right ')+fmt(Math.abs(r.u))+' · down '+fmt(-r.v);
+    });
   const pair = rows.filter(r=>r.i===+params.draw).reverse();
   const field = params.resolution;
   const overlap = rows.filter(r=>r.material==='matched' && r[field]>1.1 && rows.some(b=>b.i===r.i && b.material==='balanced' && b[field]>1.1)).length;
@@ -289,8 +367,10 @@ function obliqueStudy() {
     table(['Misses out of 64','Fixed h','0.075τ','0.085τ'],models.map(m=>[key(m),...keys.map(k=>hits(m,k))]),false)+
     foot('Fixed h = 3/(1000√30). The other two grids use the normal curvature of each perturbed orbit at its own first turn. This time scale is known after computing the reference.')+
     `<div class="controls">${select}<span class="foot">Width ${fmt(pair[0].width)} · height ${fmt(pair[0].H)}</span></div>`+
+    '<div id="movie"></div><p class="insight">The same speed can send one material much closer to zero height. Matching depth and local time makes the accuracy threshold much more stable under off-axis kicks.</p>'+
     table(['Material','Velocity','True q*','τ','Ratio','Fixed h'],pair.map(r=>[key(r.material),fmt(r.u)+', '+fmt(r.v),fmt(r.q),fmt(r.tau),fmt(r[field]),link(r)]))+
     foot('Ratios use an independent two-coordinate backward Euler solve and a continuous RK4 reference. Replay uses PolyFEM at fixed h for 500 steps. The first two draws in each group were cross-checked against the engine.');
+  showMotion(pair,{resolution:params.resolution});
 }
 
 function persist() {
@@ -300,6 +380,7 @@ function persist() {
 }
 function render() {
   chart = null;
+  $('jump').value=panel;
   for (const btn of $('families').children) btn.setAttribute('aria-pressed', btn.dataset.panel === panel);
   if (panel === 'survey' || panel === 'nearby') statistics(panel === 'nearby');
   else if (panel === 'oblique') obliqueStudy();
@@ -308,33 +389,53 @@ function render() {
 }
 
 async function start() {
+  $('home').hidden=!!panel;
+  $('detail').hidden=!panel;
   $('families').innerHTML = Object.entries(panels).map(([id,[label,tag,path]]) =>
     `<button data-panel="${id}"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="${path}" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-width="1.7"/></svg><span>${label}<small>${tag}</small></span></button>`).join('');
   $('downloads').innerHTML = Object.entries(downloads).map(([name,url]) =>
     `<a href="${url}" download="${name}.csv">${name}.csv ↓</a>`).join('');
-  article.textContent = 'Loading measurements…';
-  data = {};
-  await Promise.all(['families','transfer','nearby','survey','oblique'].map(async name => {
-    const res = await fetch(downloads[name]);
-    if (!res.ok) throw Error(res.statusText);
-    data[name] = parse(await res.text());
-  }));
-  $('families').onclick = e=>{
-    const button = e.target.closest('button');
-    if (!button) return;
-    panel = button.dataset.panel;
-    params = {};
+  if (!panel) {
+    await showGallery($('collection'));
+    return;
+  }
+  async function switchPanel(next) {
+    stopPreview();
+    if (next!==panel) params={};
+    panel=next;
+    const name=isTransfer()?'transfer':['nearby','survey','oblique'].includes(panel)?panel:'families';
+    $('jump').value=panel;
+    if (!data[name]) {
+      article.textContent='Loading measurements…';
+      chart=null;
+      try {
+        const res=await fetch(downloads[name]);
+        if (!res.ok) throw Error(res.statusText);
+        data[name]=parse(await res.text());
+      } catch (e) {
+        if (panel===next) article.textContent='Cannot load measurements. '+e.message;
+        return;
+      }
+    }
+    if (panel!==next) return;
     render();
+    if (article.getBoundingClientRect().top<0) $('detail').scrollIntoView({block:'start'});
+  }
+  $('jump').innerHTML=Object.entries(panels).map(([id,[label]])=>`<option value="${id}">${label}</option>`).join('');
+  $('jump').onchange=e=>switchPanel(e.target.value);
+  $('families').onclick=e=>{
+    const button=e.target.closest('button');
+    if (button) switchPanel(button.dataset.panel);
   };
   article.onchange = e=>{
     if (e.target.tagName !== 'SELECT') return;
     const {id,value} = e.target;
     params[id] = value;
-    if (id !== 'pair') { delete params.pair; delete params.group; }
+    delete params.pair; delete params.group; delete params.center;
     render();
     $(id)?.focus({preventScroll:true});
   };
   window.addEventListener('resize',()=>chart?.());
-  render();
+  await switchPanel(panel);
 }
-start().catch(e=>{article.textContent='Cannot load measurements. '+e.message;console.error(e);});
+start().catch(e=>{(panel ? article : $('collection')).textContent='Cannot load measurements. '+e.message;console.error(e);});
