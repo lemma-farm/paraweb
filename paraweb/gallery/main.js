@@ -389,6 +389,16 @@ function render() {
 }
 
 async function start() {
+  if (query.get('case')==='potential') {
+    document.title='Triangle potential · ParaWeb';
+    document.querySelector('.potential-link').setAttribute('aria-current','page');
+    document.querySelector('nav a[href="#method"]').hidden=true;
+    $('method').hidden=true;
+    $('potential').hidden=false;
+    const {mount}=await import('./potential-view.js');
+    mount($('potential'),query);
+    return;
+  }
   $('home').hidden=!!panel;
   $('detail').hidden=!panel;
   $('families').innerHTML = Object.entries(panels).map(([id,[label,tag,path]]) =>
@@ -438,4 +448,8 @@ async function start() {
   window.addEventListener('resize',()=>chart?.());
   await switchPanel(panel);
 }
-start().catch(e=>{(panel ? article : $('collection')).textContent='Cannot load measurements. '+e.message;console.error(e);});
+start().catch(e=>{
+  const target=!$('potential').hidden ? $('potential') : panel ? article : $('collection');
+  target.textContent='Cannot load experiment. '+e.message;
+  console.error(e);
+});

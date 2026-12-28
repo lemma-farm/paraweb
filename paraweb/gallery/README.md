@@ -10,6 +10,14 @@ We separate three questions.
 
 The numerical search is finite. A single triangle already exhibits all three problems. Taking a parameter close to cancellation or increasing the kick can make the sample extremes arbitrarily misleading as estimates of a universal worst case.
 
+## [Static potential map](https://lemma-farm.github.io/paraweb/gallery/?case=potential)
+
+Clamp the base of one equilateral triangle and drag the free corner. The plot shows level curves of the total elastic energy. The sliders use the playground’s E and ν ranges, with logarithmic spacing for E. Wheel or pinch to zoom about a point and drag the background to pan. Plus and minus zoom about the selected corner when visible. The URL preserves the plot settings. **Open in playground** transfers the geometry, material and selected initial pose to a static v1 scene.
+
+For H = √3/2, s = x/H and q = y/H, the deformation gradient is [[1,s],[0,q]]. With two fixed nodes, neo-Hookean density is linear in s² and corrected squared-strain density is quadratic in s². [potential.js](potential.js) inverts those expressions at fixed y and multiplies the density by H/2 for total energy. The terms in the two laws are defined below. The map uses the same E, ν inputs as the editor for either law. This control does not impose the full tangent match used in the dynamics study. For neo-Hookean, changing E rescales the values at fixed ν and leaves the contour shapes unchanged. The corrected law uses only μ = E/[2(1 + ν)] in addition to the fixed squared-strain term.
+
+Visible energy samples and their gradients determine the levels. Integrating dU/‖∇U‖ in screen coordinates approximates the distance across neighboring contours. The target spacing is 22 CSS pixels on large plots and 17 on small plots. Individual gaps vary with the local gradient, especially near collapse. The colors and numeric key update with the visible range. The tests compare the analytic energy and slope with static PolyFEM traces for both materials, and check isovalues and spacing through 10,000× zoom.
+
 ## Normalization
 
 Write L = (tr C − 2)/2 − log J, C = FᵀF and J = det F > 0. Compare ‖C − I‖² + μL against GL + λ(log J)²/2. For small symmetric strain e, the leading terms are (4 + μ)‖e‖² and G‖e‖² + λ(tr e)²/2. Thus G = 4 + μ, ν = 0 matches the full linearized tensor. The axial control uses ν = 0.3 and G = (8 + 2μ)/3.5. This keeps 2G + λ unchanged. The strict-tolerance CSV also has an equal-μ control at ν = 0.3, labeled `neo`.

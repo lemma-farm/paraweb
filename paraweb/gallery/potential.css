@@ -1,0 +1,70 @@
+.potential-heading,.map-tools,.map-tools>div,.map-tools label,.map-title,.material-input>div,.probe-fields,.probe-fields label,#map-scale,#map-scale span {
+  display:flex;align-items:center;gap:8px;
+}
+.potential-heading,.map-tools,.map-title,.material-input>div {justify-content:space-between}
+.potential-heading h1 {font-size:clamp(1.7rem,3vw,2.4rem)}
+.potential-heading p {margin-top:.45rem;color:var(--muted)}
+.potential-heading a {white-space:nowrap;font-size:.92rem}
+.potential-grid {display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,29vw,358px);gap:16px;margin-top:1.35rem}
+.map-card,.map-controls,.probe {border:1px solid #ccd9e3;border-radius:14px;background:white;min-width:0}
+.map-controls,.probe {padding:1.15rem 1.25rem}
+.map-card {grid-row:span 2;display:flex;flex-direction:column;justify-content:center;overflow:hidden;padding:.65rem .6rem .9rem}
+.map-tools {padding:0 .4rem;font-size:.85rem;font-weight:600}
+.map-tools input {width:16px;height:16px;margin:0}
+.map-tools output {min-width:3.6rem;text-align:center}
+.map-tools button {min-width:34px;padding:.2rem .55rem;font-weight:650;height:34px}
+.map-tools button:disabled {opacity:.55}
+.map-tools>div {gap:.22rem}
+.map-tools label {cursor:pointer}
+#contours {display:block;width:100%;height:clamp(480px,59vh,660px);flex:1 0 auto;touch-action:none;cursor:crosshair}
+#map-scale {font-size:.84rem;justify-content:space-evenly;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#map-scale b {display:block;width:1.4rem;height:3px;border-radius:2px}
+.map-help {text-align:center;font-size:.83rem;color:var(--muted);padding:.8rem .2rem 0}
+.map-title h2 {font-size:1.15rem}
+.text-action {font-size:.86rem;color:var(--blue);font-weight:550;padding:0;border:0}
+.text-action:hover {text-decoration:underline}
+.law,.material-input,.readouts {display:grid;gap:5px}
+.law,.readouts {grid-template-columns:repeat(2,minmax(0,1fr))}
+.law {margin:1rem 0}
+.law button {font-size:.83rem;font-weight:600;padding:.5rem .1rem}
+.law [aria-pressed=true] {border-color:#91b6d6;color:#124c95;background:#e6f0fb}
+.material-input {grid-template-columns:1fr 6.15rem;align-items:center;margin-top:1rem}
+.material-input label,.probe-fields label {font-size:.89rem;font-weight:570}
+.material-input>div,.material-input [type=range] {grid-column:1/-1}
+.material-input [type=range] {width:100%;margin:1px 0}
+.material-input>div {color:var(--muted);font-size:.75rem}
+#potential input[type=number] {appearance:textfield;border:1px solid #ccd9e3;border-radius:6px;min-width:0;width:100%;padding:.28rem .4rem;cursor:text;text-align:right;font-size:.9rem;font-variant-numeric:tabular-nums}
+#potential input::-webkit-inner-spin-button {appearance:none}
+#law-help {color:var(--muted);font-size:.85rem;margin-top:1rem;min-height:4.5em}
+.probe-fields {gap:1rem;margin:1rem 0}
+.probe-fields label {min-width:0}
+.readouts {border-radius:8px;padding:.6rem .85rem;background:#f0f5f9;color:var(--muted);font-size:.8rem}
+.readouts output {font-size:1.22rem;display:block;color:var(--ink);font-weight:660;font-variant-numeric:tabular-nums}
+.open-static {display:inline-block;margin-top:.85rem;font-size:.88rem}
+.map-math {font-size:.94rem;margin:1.35rem 0}
+.map-math p {margin-top:.8rem;max-width:85ch}
+@media(max-width:900px) {
+  .potential-grid {grid-template-columns:minmax(0,1fr);margin-top:.8rem;gap:.8rem}
+  .map-controls {grid-row:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem 1.2rem}
+  .map-controls .map-title {display:none}
+  .map-controls,.probe {padding:.8rem .95rem}
+  .law,#law-help {grid-column:1/-1;margin:0;min-height:0}
+  .law button {padding:.35rem}
+  .material-input {display:flex;flex-direction:column;gap:4px;margin:0}
+  .material-input>div {display:none}
+  .material-input label {align-self:flex-start;font-size:.8rem}
+  .material-input input[type=number] {text-align:left!important}
+  #contours {height:clamp(340px,78vw,540px)}
+  .potential-heading a {display:none}
+  .potential-heading p {font-size:.9rem}
+}
+@media(max-width:540px) {
+  main:has(#potential:not([hidden])) {padding-top:1.1rem}
+  .map-card {padding:.4rem .1rem .7rem}
+  .map-tools,#map-scale,.map-help,#law-help {font-size:.76rem}
+  .map-tools button {min-width:29px;height:30px}
+  .map-controls {gap:.5rem}
+  .material-input label {font-size:.74rem;letter-spacing:-.02em}
+  #map-scale b {width:1rem}
+  .map-help {padding:.45rem .7rem 0}
+}

@@ -231,3 +231,9 @@ summary {cursor:pointer;color:var(--blue);font-weight:620;margin:.7rem 0}
 #selected {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
 #center,.related {font-size:.87rem;font-weight:600;margin-top:1rem}
 #center {color:var(--blue)}
+.plot-link {display:inline-flex;align-items:center;gap:12px;margin-top:1rem}
+.plot-link svg {width:40px;flex-shrink:0}
+.potential-link[aria-current] {color:var(--ink);border-bottom:2px solid var(--green)}
+@media(max-width:550px) {nav a[href="#method"] {display:none}}
+@media(max-width:440px) {nav .home {font-size:0} nav .home::after {content:"Gallery";font-size:.77rem}}
+@media(max-width:370px) {nav .brand svg {display:none}}
