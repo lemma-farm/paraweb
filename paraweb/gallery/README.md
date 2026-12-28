@@ -1,6 +1,6 @@
 # [Dynamics gallery](https://lemma-farm.github.io/paraweb/gallery/)
 
-These paired experiments ask when a difficult neo-Hookean example stays difficult under trace-corrected squared strain. Every gallery replay uses the upstream WebAssembly engine, implicit Euler, P1 triangles of unit density, lumped mass, SparseLU and ordinary Armijo halving. The Newton cap is 50. Gravity and contact are off. Only the converging loads family applies external forces.
+These paired experiments ask when a difficult neo-Hookean example stays difficult under trace-corrected squared strain. Every gallery replay uses the upstream WebAssembly engine, implicit Euler, P1 triangles of unit density, lumped mass, SparseLU and ordinary Armijo halving. The Newton cap is 50. Gravity is off. Only the two-tip study uses contact. Only the converging loads family applies external forces.
 
 We separate three questions.
 
@@ -9,6 +9,12 @@ We separate three questions.
 * How small a physical step h does the motion need?
 
 The numerical search is finite. A single triangle already exhibits all three problems. Taking a parameter close to cancellation or increasing the kick can make the sample extremes arbitrarily misleading as estimates of a universal worst case.
+
+## [Two tips collide](https://lemma-farm.github.io/paraweb/gallery/?case=contact)
+
+Two triangles have one movable vertex between them. The upper tip starts directly above the fixed lower tip. The head-on step has a stationary solution by symmetry. For h = 0.1 this solution has negative sideways curvature in both laws, with two distinct lower local minima. At h = 0.05 all three starts reach the same local minimum. The comparison varies the length of one time step. It does not certify time accuracy or global minimality.
+
+Run `node paraweb/gallery/contact/measure.mjs` to regenerate the [Newton paths and diagnostics](contact/results.json). In the common-objective study we vary the initial tip and compensate with velocity so the predictor Y is fixed. With zero friction and fixed barrier stiffness the single-step objective depends on the initial state through Y. We estimate the two Hessian eigenvalues using energy differences with displacements 10⁻⁵ and 5×10⁻⁶ at each centered and right-hand solution. The left-hand curvatures use reflection symmetry. A separate control varies the sideways velocity by ±0.001 from a common pose at h = 0.1. Those are different objectives. The displayed outcomes can depend on the Newton tolerance.
 
 ## [Static potential map](https://lemma-farm.github.io/paraweb/gallery/?case=potential)
 

@@ -389,14 +389,15 @@ function render() {
 }
 
 async function start() {
-  if (query.get('case')==='potential') {
-    document.title='Triangle potential · ParaWeb';
-    document.querySelector('.potential-link').setAttribute('aria-current','page');
+  const view=query.get('case');
+  if (view==='potential' || view==='contact') {
+    document.title=(view==='potential'?'Triangle potential':'Two tips collide')+' · ParaWeb';
+    if (view==='potential') document.querySelector('.potential-link').setAttribute('aria-current','page');
     document.querySelector('nav a[href="#method"]').hidden=true;
     $('method').hidden=true;
-    $('potential').hidden=false;
-    const {mount}=await import('./potential-view.js');
-    mount($('potential'),query);
+    $(view).hidden=false;
+    const {mount}=view==='potential' ? await import('./potential-view.js') : await import('./contact/view.js');
+    mount($(view),query);
     return;
   }
   $('home').hidden=!!panel;
@@ -449,7 +450,7 @@ async function start() {
   await switchPanel(panel);
 }
 start().catch(e=>{
-  const target=!$('potential').hidden ? $('potential') : panel ? article : $('collection');
+  const target=document.querySelector('main > section:not([hidden]):not(#method)') ?? (panel ? article : $('collection'));
   target.textContent='Cannot load experiment. '+e.message;
   console.error(e);
 });
