@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {chordMin,gradient} from '../gallery/measure.js';
+import {charts,multiplier,products} from '../gallery/affine/charts.js';
 import {compare,groups,labels} from '../gallery/affine/results.js';
 import {encodeState,readState} from '../playground/state.js';
 import {run} from '../gallery/engine.mjs';
@@ -38,7 +39,9 @@ test('affine replay poses agree at all shared vertices and satisfy the relative 
               assert.ok(Math.abs(tx+a*X[j][0]+b*X[j][1]-Y[j][0])<1e-6);
               assert.ok(Math.abs(ty+c*X[j][0]+d*X[j][1]-Y[j][1])<1e-6);
             }
-            if(method==='area'||method==='pressure') {
+            if(charts.includes(method)) {
+              assert.ok(chordMin([1,0,0,1],[a,b,c,d])>0);
+            } else if(method==='area'||method==='pressure') {
               assert.ok(chordMin([1,0,0,1],[a,b,c,d])>=.2-1e-5);
             } else {
               assert.ok((a+d-Math.hypot(a-d,b+c))/2>=.2-1e-5);
@@ -86,10 +89,10 @@ test('the strip recovery agrees with the higher-budget Newton run',()=>{
 
 test('benchmark populations, pair accounting, and work counters are consistent',()=>{
   const sizes={survey:1536,hard:144,strict:144,analytic:186,planar:132,nearby:384,
-    contacts:192,local:192,speed:144,limits:330,timing:40};
+    contacts:192,local:192,speed:144,limits:330,timing:40,replicas:144,repeat:144};
   for(const group of Object.keys(groups)) {
     const rows=records.filter(r=>r.group===group);
-    assert.equal(rows.length,sizes[group]);
+    assert.equal(rows.length,sizes[group.replace(/^chart-/,'')]);
     assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
     assert.equal(rows.filter(r=>r.material==='balanced').length,rows.length/2);
     for(const method of Object.keys(rows[0].runs)) {
@@ -101,7 +104,11 @@ test('benchmark populations, pair accounting, and work counters are consistent',
         assert.ok(v.ms>0&&v.ms<=v.wall&&v.extra>=0&&v.hessians>0);
         if(!v.fail) assert.equal(v.completed,r.steps);
         if(method!=='newton') assert.ok(v.arc>0);
-        if(group==='timing'||group==='speed') assert.equal(v.samples.length,group==='timing'?5:3);
+        if(r.runs.exp) {
+          if(v.fail||r.runs.exp.fail) assert.equal(v.toExp,null);
+          else assert.ok(v.toExp>=0&&Number.isFinite(v.toExp));
+        }
+        if(['timing','speed','repeat'].includes(group)) assert.equal(v.samples.length,group==='timing'?5:3);
       }
     }
   }
@@ -125,4 +132,52 @@ test('the 24 perturbed strips compare the same time interval on every grid',()=>
     assert.equal(rows.filter(r=>r.completed===6*r.factor).length,n);
     assert.equal(rows.filter(r=>r.projectedChord<=0).length,[4,4,7,1][i]);
   }
+});
+
+test('powers of the Taylor step share curvature and delay the scalar rebound',()=>{
+  const number=method=>multiplier(method,-4);
+  assert.equal(number('poly2'),5);
+  assert.equal(number('poly8'),1/16);
+  assert.equal(products('cube'),products('poly8'));
+  assert.equal(products('s16'),5);
+  assert.equal(products('s64'),7);
+  for(const method of charts) {
+    if(method==='straight') continue;
+    const h=.001;
+    assert.equal(multiplier(method,0),1);
+    assert.ok(Math.abs((multiplier(method,h)+multiplier(method,-h)-2)/h**2-1)<1e-6);
+  }
+  const error=m=>Math.abs(number(m)-Math.exp(-4));
+  for(const [a,b] of [['cube','poly8'],['poly8','s16'],['s16','s64']]) assert.ok(error(b)<error(a));
+});
+
+test('the curved Hessian removes a large spin direction that survives a path-only change',()=>{
+  const {runs}=stories.spin.matched;
+  const trials=m=>runs[m].steps[0].iterates.reduce((n,it)=>n+it.n,0);
+  assert.equal(trials('newton'),33);
+  assert.equal(trials('path'),134);
+  for(const m of charts.filter(k=>!['path','straight'].includes(k))) {
+    assert.equal(trials(m),5);
+    assert.ok(runs[m].steps[0].iterates.every(it=>it.alpha===1));
+    for(const [j,p] of runs[m].steps[0].final.entries()) {
+      const q=runs.newton.steps[0].final[j];
+      assert.ok(Math.hypot(p[0]-q[0],p[1]-q[1])<1e-6);
+    }
+  }
+});
+
+test('a faithful approximation can reproduce a failure on one pinned triangle',()=>{
+  const {runs}=stories.hinge.balanced;
+  for(const m of ['newton','poly2','poly8']) assert.ok(!runs[m].fail);
+  for(const m of ['exp','s64']) {
+    assert.ok(runs[m].fail);
+    assert.equal(runs[m].steps.length,2);
+  }
+  const hard=records.filter(r=>r.group==='chart-hard');
+  assert.equal(hard.filter(r=>r.runs.exp.fail).length,16);
+  assert.ok(hard.every(r=>!r.runs.exp.fail||r.material==='balanced'));
+  const joint=hard.filter(r=>r.runs.s64.toExp!=null);
+  assert.equal(joint.length,128);
+  assert.ok(joint.every(r=>r.runs.s64.toExp<=.001));
+  assert.equal(joint.filter(r=>r.runs.s64.hessians===r.runs.exp.hessians).length,124);
 });

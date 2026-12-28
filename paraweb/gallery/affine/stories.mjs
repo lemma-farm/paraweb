@@ -3,7 +3,8 @@ import {gzipSync} from 'node:zlib';
 import {perturb} from '../planar/perturb.js';
 import {sample,radial} from '../scenes.js';
 import {neighbor} from '../neighbors.js';
-import {focus} from '../transfer/scenes.js';
+import {charts} from './charts.js';
+import {focus,spin} from '../transfer/scenes.js';
 import {planarScene} from '../planar/scenes.js';
 import {optimize} from './engine.mjs';
 import {measure,radialEvents} from '../measure.js';
@@ -24,6 +25,9 @@ function collapse(law) {
   return s;
 }
 const problems={
+  spin:m=>spin(m,1e-9),
+  hinge:m=>{const s=sample('hinge',75,m); s.params.tolerance=1e-6; return s;},
+  jam:m=>strip(m,113),
   sliding, release:m=>strip(m,43,true),branch:m=>strip(m,13),skip:m=>strip(m,102),
   collapse, slot:m=>planarScene('slot',.39,m),coil:m=>planarScene('coil',6,m),
   apex:m=>neighbor('flat',m,0,0),focus:m=>focus(m,1e-5),
@@ -34,7 +38,7 @@ for(const [key,make] of Object.entries(problems)) {
   for(const law of ['balanced','matched']) {
     const scene=make(law);
     const runs={};
-    const methods=['newton','cap','area','pressure','inverse','hybrid','ridge','norm'];
+    const methods=['newton','cap','area','pressure','inverse','hybrid','ridge','norm',...charts];
     if(law==='balanced'&&['release','skip'].includes(key)) methods.push('long');
     for(const method of methods) {
       const input=structuredClone(scene);

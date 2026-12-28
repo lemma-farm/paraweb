@@ -64,6 +64,15 @@ export function* cases(group) {
         return s;
       });
     }
+  } else if(group==='replicas') {
+    // Success and failure modes identified in the chart sweep.
+    for(const family of ['spin','hinge','strip']) for(let i=0;i<24;i++) {
+      yield* pair(family,i,m=>{
+        const s=family==='spin'?spin(m,1e-9):sample(family,family==='hinge'?75:113,m);
+        if(family!=='spin') s.params.tolerance=1e-6;
+        return perturb(s,i,family);
+      });
+    }
   } else if(group==='local') {
     // Sliding tip, changed strip trajectory, new area-floor failure and
     // rescued upstream failure. The selections follow the completed survey.

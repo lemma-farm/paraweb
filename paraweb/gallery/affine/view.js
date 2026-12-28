@@ -2,6 +2,8 @@ import {gunzipSync} from 'fflate';
 import {fmt} from '../plot.js';
 import {camera} from '../planar/picture.js';
 import {gradient} from '../measure.js';
+import {compression} from './compression.js';
+import {charts} from './charts.js';
 import {labels,groups,compare} from './results.js';
 import {encodeState} from '../../playground/state.js';
 import {playgroundVersion} from '../../playground/release.js';
@@ -14,6 +16,12 @@ import './style.css';
 const stories={
   release:['A strip gets unstuck','pressure','balanced',2,
     'Under corrected strain, Newton stalls at step 4. With a higher limit it takes 103 directions on that step. Local area correction takes 16 and reaches nearly the same motion. Among 24 nearby runs, upstream stops 11 times at the usual limit of 50. Local area correction completes all 24.'],
+  spin:['Spin near a singular Hessian','poly8','matched',0,
+    'In neo-Hookean elasticity the initial Newton direction contains a rotation component of about 91 million per unit step. The first accepted fraction is 2⁻²⁷. The exponential and every Taylor variant with the curvature term cut the spin to 0.147 and finish in 5 full steps. Choose Curve only to keep the original Hessian and see 134 trials. For 24 nearby runs the four-piece quadratic needs 120 trials in total, down from 195.'],
+  hinge:['One pin, two outcomes','exp','balanced',2,
+    'In step 2 the free corners can swing around one pin. With corrected strain the exponential sends the area ratio from 0.101 to 0.0068 in one update and runs out of iterations. The compressive eigenvalue is about −5.86. At that value Taylor 2 rebounds and takes the area ratio up to 1.94. It finishes in 8 directions. Compare the nearby runs below.'],
+  jam:['A strip defeats every degree','s64','balanced',2,
+    'For corrected strain every exponential approximation with the curvature term stalls on the first step, even Taylor 4 × 16. The straight control uses the same safeguards and finishes. On 24 nearby strips every tested curved method in the perturbation study stops. Ordinary Newton and local area correction finish all 24.'],
   branch:['One strip, two paths','pressure','balanced',1,
     'At step 1 with corrected strain both solves finish, yet the free corners land in different places. The largest difference in deformation gradient reaches 0.493. A different path also occurs in 15 of 24 nearby corrected-strain runs.'],
   skip:['A hidden inversion','pressure','balanced',1,
@@ -89,32 +97,41 @@ const pct=x=>x==null?'—':(100*x).toFixed(1)+'%';
 function report(host,rows,group,filter) {
   const selection=rows.filter(r=>r.group===group&&(filter==='both'||r.material===filter));
   const stats=Object.keys(selection[0].runs).map(m=>compare(selection,m));
+  const hasExp=Boolean(selection[0].runs.exp);
+  const agree=method=>{
+    const completed=selection.map(r=>r.runs[method].toExp).filter(v=>v!=null);
+    return completed.filter(v=>v<=.001).length+' / '+completed.length;
+  };
   host.innerHTML=`<p>${selection.length} runs per method. Upstream Newton stopped early in ${stats[0].failed}.
-    ${group==='timing'?'Times use the median of five repeats.':group==='speed'?'Times use the median of three repeats.':'These are single runs. Use Five-repeat timings to compare speed.'}</p>
+    ${group==='timing'?'Times use the median of five repeats.':['speed','repeat'].includes(group)?'Times use the median of three repeats.':'These are single runs. Choose a timings subset for repeated measurements.'}</p>
     <div class="scroll fine"><table><thead><tr>
       <th>Optimizer</th><th>Stops</th><th>Rescued</th><th>Lost</th><th>Differ</th><th>Close</th>
-      <th>Hessians</th><th>LU factors</th><th>Extra solves</th><th>Trials</th><th>Time</th>
+      ${hasExp?'<th>Close to exp</th>':''}<th>Directions</th><th>Hessians</th><th>LU factors</th><th>Extra solves</th><th>Trials</th><th>Time</th>
     </tr></thead><tbody>${stats.map(s=>`<tr>
       <td>${labels[s.method]}</td><td>${s.failed}</td><td>${s.rescued}</td><td>${s.lost}</td><td>${s.different}</td><td>${s.same}</td>
-      <td>${pct(s.ratio.hessians)}</td><td>${pct(s.ratio.factors)}</td><td>${s.after.extra}</td>
+      ${hasExp?'<td>'+agree(s.method)+'</td>':''}<td>${pct(s.ratio.directions)}</td><td>${pct(s.ratio.hessians)}</td><td>${pct(s.ratio.factors)}</td><td>${s.after.extra}</td>
       <td>${pct(s.ratio.trials)}</td><td>${pct(s.ratio.ms)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="foot">Rescued and lost count changes in completion relative to upstream. Close pairs both finish and stay within 0.001 in vertex position and deformation gradient throughout. Differ counts the other pairs that both finish. Percentages compare totals on each row’s close pairs with upstream on the same scenes. Extra solves are absolute counts using additional right-hand sides. Lower percentages mean less work.</p>`;
+    <p class="foot">Rescued and lost count changes in completion relative to upstream. Close pairs both finish and stay within 0.001 in vertex position and deformation gradient throughout. Differ counts the other pairs that both finish. ${hasExp?'Close to exp uses the same test against the matrix exponential, among pairs that both finish.':''} Percentages compare totals on each row’s close pairs with upstream on the same scenes. Extra solves are absolute counts using additional right-hand sides. Lower percentages mean less work.</p>`;
 }
 
 export async function mount(root,query) {
   const safe=(obj,key,fallback)=>Object.hasOwn(obj,query.get(key))?query.get(key):fallback;
   let key=safe(stories,'demo','release');
   let law=safe(laws,'law',stories[key][2]);
+  const leftChoices={newton:labels.newton,exp:labels.exp};
+  let left=safe(leftChoices,'left','newton');
   let method=query.get('method'),extended=query.get('budget')==='200';
-  let group=safe(groups,'group','speed'),filter=safe({both:'',...laws},'filter','both');
+  let group=safe(groups,'group',charts.includes(method||stories[key][1])?'chart-hard':'speed'),filter=safe({both:'',...laws},'filter','both');
   root.innerHTML=`<a href="./">← All experiments</a>
     <h1>Newton steps in moving triangles</h1>
-    <p>How much can we squash a triangle that’s already flat? Try a relative limit on each Newton update. Both sides solve the same physical time step.</p>
+    <p>How much can we squash a triangle that’s already flat? Try a relative limit or curve the Newton step with a matrix exponential. Both sides solve the same physical time step.</p>
+    <p class="af-links"><a href="?case=affine&amp;demo=spin">A huge spin</a> · <a href="?case=affine&amp;demo=hinge&amp;left=exp&amp;method=poly8">A better approximation stalls</a> · <a href="?case=affine&amp;demo=jam">A stubborn strip</a> · <a href="#af-compression">Try scaling and squaring ↓</a></p>
     <article>
       <div class="controls">
         <label>Experiment<select id="af-demo">${options(Object.fromEntries(Object.entries(stories).map(([k,v])=>[k,v[0]])),key)}</select></label>
         <label>Material<select id="af-law">${options(laws,law)}</select></label>
-        <label>Compare with<select id="af-method"></select></label>
+        <label>On the left<select id="af-left">${options(leftChoices,left)}</select></label>
+        <label>On the right<select id="af-method"></select></label>
         <label>Physical step<select id="af-step"></select></label>
         <label id="af-budget-label" hidden>Newton limit on left<select id="af-budget"><option value="50">50</option><option value="200">200</option></select></label>
         <a id="af-replay">Replay with limit 50 ↗</a>
@@ -130,16 +147,22 @@ export async function mount(root,query) {
         <div class="movie-info">Dashed outlines show the start of this physical step. Curves show the gradient infinity norm before each direction on one shared logarithmic scale. Counts cover the whole run, including failed attempts.</div>
       </div>
       <p class="note"></p>
+      <section id="af-hinge"></section>
       <section id="af-refinement"></section>
       <details><summary>What changes in the solver?</summary>
+        <p>For a nonlinear update, replace I + E by exp(E) or a polynomial. Move the centroid linearly, or rotate and stretch around a pin. Each shared vertex gets the rest-area weighted mean of the incident triangle predictions. Pins stay put. This fit can change the local map, so we check each actual move for inversion and contact.</p>
+        <p>The extra term in the Newton Hessian measures the current gradient along the acceleration of this curved path. A pure rotation leaves elastic energy unchanged. The extra term cancels the spurious elastic curvature seen when a straight step stretches the triangle during rotation. At a stationary point the gradient term vanishes.</p>
+        <p>Curve only keeps the ordinary Hessian and follows the four-piece quadratic. Straight control uses the same per-trial safety checks with ordinary linear steps. Taylor d × n means n copies of the degree-d Taylor polynomial applied to E / n, multiplied as matrices.</p>
         <p>For each triangle, the affine map AX + b becomes (I + E)AX + b + δb. Every shared vertex has one displacement. Eliminating the matching constraints gives the ordinary Newton equation. A relative bound or penalty changes that equation or the proposed step.</p>
         <p>The compression cap keeps the smallest eigenvalue of the symmetric part of E above −0.8. The area floor keeps det(I + tE) at least 0.2 along the entire update. It allows arbitrarily large simple shear. Both limits use the current triangle as reference.</p>
         <p>The local variants correct the most threatened triangle with up to six projections. The Hessian variants reuse the Newton factorization. Relative damping adds a penalty proportional to the sum of squared relative changes, weighted by rest area. Every variant still goes through PolySolve’s descent test and Armijo search, with continuous collision checks in the contact scenes.</p>
         <p>Each update can remain safe while the straight line between physical frames crosses zero area. A small final gradient can also occur at a saddle. The 200-direction comparison raises only the upstream budget. The experimental solver keeps its limit of 50. The method controls optimization within one time step. Physical accuracy needs a separate time refinement study.</p>
       </details>
     </article>
+    <article id="af-compression"></article>
     <article>
       <h2>Which changes pay off?</h2>
+      <p class="insight">In 144 deliberately difficult runs, the matrix exponential stopped 16 times. All 16 were corrected squared strain. On the 128 runs where both the exponential and Taylor 4 × 16 finished, their trajectories were close in every case. The latter reproduced the Hessian count 124 times.</p>
       <p class="insight">The local area correction finished all 1,536 survey runs. On the difficult subset it used 7.7% fewer Hessians and 25.6% fewer line-search trials on close pairs. On the full survey the savings shrank to 1.8% and 6.9%. Changing the search direction also changed the trajectory in 50 of 192 perturbed contact runs.</p>
       <div class="controls">
         <label>Benchmark<select id="af-group">${options(groups,group)}</select></label>
@@ -150,6 +173,18 @@ export async function mount(root,query) {
       <p class="af-download"><a href="${csv}" download="summary.csv">Summary CSV ↓</a> · <a href="${benchURL}" download="affine.json.gz">Runs and timings ↓</a> · <a href="https://github.com/lemma-farm/paraweb/tree/main/paraweb/gallery/affine">Methods and source ↗</a></p>
     </article>`;
   const el=sel=>root.querySelector(sel);
+  const hingeStats=records=>{
+    const draws=records.filter(r=>r.group==='replicas'&&r.family==='hinge'&&r.material===law);
+    const runs=data.hinge[law].runs;
+    el('#af-hinge').innerHTML=`<h3>One pin, 24 nearby triangles</h3>
+      <p>The middle column counts directions on the original triangle at step 2. The last column counts full runs that hit a solver limit after perturbing velocity, triangle shape and strain by up to 15%.</p>
+      <div class="scroll fine"><table><thead><tr><th>Solver</th><th>Directions at step 2</th><th>Nearby stops</th></tr></thead><tbody>
+      ${['newton','poly2','cube','poly8','s16','s64','exp'].map(m=>{
+        const f=runs[m].steps[1];
+        return `<tr><th>${labels[m]}</th><td>${f?f.iterates.length+(f.final?'':' · stopped'):'—'}</td>
+          <td>${draws.filter(r=>r.runs[m].fail).length} / ${draws.length}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  };
   const strip=refinements.filter(x=>x.id.startsWith('local.strip43.'));
   const table=strip[0].grids.map(({factor},i)=>{
     const grid=strip.map(x=>x.grids[i]);
@@ -163,11 +198,12 @@ export async function mount(root,query) {
     <p>These 24 nearby strips have small shape and velocity changes. The first two columns count completed runs under the same limit of 50. The last counts local correction runs where straight interpolation between physical frames would collapse a triangle.</p>
     <div class="scroll fine"><table><thead><tr><th>Step</th><th>Newton</th><th>Local area correction</th><th>Cross zero</th></tr></thead><tbody>${table}</tbody></table></div>
     <p>At h, raising the upstream limit to 200 lets all 24 finish. Its deformation gradients then agree with local correction to within 0.0001. The interpolation check shows why completion alone cannot certify the motion.</p>`;
+  const setPolynomial=compression(el('#af-compression'));
   const data=await fetchJSON(storiesURL);
   let rows,idx,max,timer,pair,step,project,scene,lo,hi;
-  const slider=el('input'),play=el('[data-play]');
+  const slider=el('.transport input'),play=el('[data-play]');
   function persist() {
-    const params=new URLSearchParams({case:'affine',demo:key,law,method,step:step+1,group,filter});
+    const params=new URLSearchParams({case:'affine',demo:key,law,left,method,step:step+1,group,filter});
     if(extended) params.set('budget','200');
     history.replaceState(null,'','?'+params);
   }
@@ -206,24 +242,26 @@ export async function mount(root,query) {
     stop();
     const entry=data[key][law];
     scene=entry.scene;
-    const methods=Object.fromEntries(Object.keys(entry.runs).slice(1).map(m=>[m,labels[m]]));
-    if(!Object.hasOwn(methods,method)) method=stories[key][1];
+    const methods=Object.fromEntries(Object.keys(entry.runs).filter(m=>m!==left).map(m=>[m,labels[m]]));
+    if(!Object.hasOwn(methods,method)) method=stories[key][1]===left?'poly8':stories[key][1];
+    if(!pair||pair[1].method!==method) setPolynomial(method);
+    el('#af-left').value=left;
     el('#af-method').innerHTML=options(methods,method);
     el('#af-law').value=law;
-    if(!entry.long) extended=false;
-    el('#af-budget-label').hidden=!entry.long;
+    if(!entry.long||left!=='newton') extended=false;
+    el('#af-budget-label').hidden=!entry.long||left!=='newton';
     el('#af-budget').value=extended?'200':'50';
-    const baseline=extended?entry.long:entry.runs.newton;
+    const baseline=extended?entry.long:entry.runs[left];
     const end=Math.min(baseline.steps.length,entry.runs[method].steps.length);
     const sizes=baseline.steps.slice(0,end).map(s=>s.iterates.length);
-    step=Number.isInteger(selectedStep)&&selectedStep>=0&&selectedStep<end?
-      selectedStep:key==='focus'?1:key==='branch'?0:sizes.indexOf(Math.max(...sizes));
+    const preferred=['focus','hinge'].includes(key)?1:key==='branch'?0:sizes.indexOf(Math.max(...sizes));
+    step=Number.isInteger(selectedStep)&&selectedStep>=0?Math.min(selectedStep,end-1):Math.min(preferred,end-1);
     el('#af-step').innerHTML=sizes.map((_,i)=>`<option value="${i}" ${i===step?'selected':''}>${i+1} / ${scene.params.steps}</option>`).join('');
-    pair=['newton',method].map(m=>{
-      const run=m==='newton'?baseline:entry.runs[m],frame=run.steps[step];
+    pair=[left,method].map(m=>{
+      const run=m===left?baseline:entry.runs[m],frame=run.steps[step];
       const path=frame.iterates.map(it=>it.x);
       if(frame.final) path.push(frame.final);
-      return {path,residuals:frame.iterates.map(it=>it.residual),html:totals(m,run)};
+      return {method:m,path,residuals:frame.iterates.map(it=>it.residual),html:totals(m,run)};
     });
     const logs=pair.flatMap(p=>p.residuals.map(r=>Math.log10(Math.max(1e-16,r))));
     hi=Math.ceil(Math.max(...logs));
@@ -233,14 +271,17 @@ export async function mount(root,query) {
     const range='Residual scale from 10^'+lo+' to 10^'+hi;
     for(const plot of root.querySelectorAll('.af-residual')) plot.title=range;
     el('.note').textContent=stories[key][4];
-    if(law==='matched'&&['release','branch','skip','apex'].includes(key))
+    if(law==='matched'&&['release','branch','skip','apex','hinge','jam'].includes(key))
       el('.note').textContent='The large effect in this example occurs with corrected squared strain. Switch materials to see how the same initial conditions behave under that law.';
+    el('#af-hinge').hidden=key!=='hinge';
+    if(key==='hinge'&&rows) hingeStats(rows);
     el('#af-refinement').hidden=key!=='release'||law!=='balanced';
+    if(key==='spin'&&law==='balanced') el('.note').textContent='The initial curvature cancellation is tuned for neo-Hookean elasticity. With corrected squared strain, ordinary Newton already takes three full steps.';
     const current=entry.runs[method];
-    if(!current.changed) el('.note').textContent+=' Here the selected limit never activates.';
+    if(!current.changed&&!charts.includes(method)&&method!=='newton') el('.note').textContent+=' Here the selected limit never activates.';
     const stepText=pair.map(p=>p.residuals.length).join(' vs ');
     el('.movie-info').textContent='Step '+(step+1)+' took '+stepText+' search directions. Dashed outlines mark the start. Curves show the gradient norm before each direction on a shared log scale. Counts above cover the full run, including failed attempts.';
-    el('#af-replay').hidden=extended;
+    el('#af-replay').hidden=extended||left!=='newton';
     el('#af-replay').href='../'+playgroundVersion+'/'+encodeState(scene,{mode:'replay',step:step+1,iteration:0,trial:0,detail:false});
     slider.max=max=Math.max(...pair.map(p=>p.path.length))-1;
     show(max);
@@ -257,11 +298,13 @@ export async function mount(root,query) {
   el('[data-next]').onclick=()=>{stop();show(idx+1);};
   el('#af-demo').onchange=e=>{
     key=e.target.value;
+    left='newton';
     method=stories[key][1];
     law=stories[key][2];
     render();
   };
   el('#af-law').onchange=e=>{law=e.target.value;render();};
+  el('#af-left').onchange=e=>{left=e.target.value;render(step);};
   el('#af-method').onchange=e=>{method=e.target.value;render(step);};
   el('#af-budget').onchange=e=>{extended=e.target.value==='200';render(step);};
   el('#af-step').onchange=e=>render(+e.target.value);
@@ -274,5 +317,6 @@ export async function mount(root,query) {
   el('#af-group').onchange=el('#af-filter').onchange=update;
   render(+query.get('step')-1);
   rows=await fetchJSON(benchURL);
+  if(key==='hinge') hingeStats(rows);
   update();
 }

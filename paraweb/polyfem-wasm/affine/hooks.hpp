@@ -14,3 +14,10 @@ struct SolveClock {
 void start_direction();
 void fallback(Problem &, const Vec &, Vec &);
 }
+
+namespace affine {
+bool curved();
+const char *candidate(Problem &,const Vec &,const Vec &,double,Vec &,double &);
+void accept(const Vec &);
+const Vec &endpoint();
+}

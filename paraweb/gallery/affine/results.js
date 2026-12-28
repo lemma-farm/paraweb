@@ -1,13 +1,21 @@
+export const chartGroups={
+  'chart-hard':'Exponential · hard subset','chart-analytic':'Exponential · targeted tests',
+  'chart-local':'Exponential · nearby strips and tips','chart-strict':'Exponential · strict tolerance',
+  replicas:'Exponential · spin, hinge and strip variations',
+};
 export const groups={
   survey:'Seeded survey',hard:'Hard survey subset',strict:'Strict tolerance subset',
   analytic:'Targeted stress tests',planar:'Press, twist and winding',nearby:'Perturbed stress tests',
-  contacts:'Perturbed planar scenes',local:'Perturbed survey outliers',speed:'Hard subset timings',limits:'Limit sweep',timing:'Five-repeat timings',
+  contacts:'Perturbed planar scenes',local:'Perturbed survey outliers',speed:'Hard subset timings',limits:'Limit sweep',timing:'Five-repeat timings',...chartGroups,
 };
 export const labels={
   newton:'Upstream Newton',cap:'Compression cap',area:'Area floor',pressure:'Local area correction',
   euclidean:'Euclidean projection',inverse:'Hessian projection',norm:'Full map cap',
   ridge:'Relative damping',hybrid:'Projection + cap','local-norm':'Local map cap',
   smooth:'Smooth projection',fraction:'Area + norm 2',safety:'Area + norm 6',
+  exp:'Matrix exponential',poly2:'Taylor 2',t4:'Taylor 4',t8:'Taylor 8',
+  cube:'Taylor 2 × 3',poly8:'Taylor 2 × 4',s16:'Taylor 2 × 16',s64:'Taylor 4 × 16',
+  straight:'Straight control',path:'Curve only · T2 × 4',
   'area:0.5':'50% area floor','area:0.95':'5% area floor',
 };
 export function outcome(row,method) {

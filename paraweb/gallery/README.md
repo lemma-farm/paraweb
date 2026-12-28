@@ -12,7 +12,7 @@ The numerical search is finite. A single triangle already exhibits all three pro
 
 ## [Newton steps in moving triangles](https://lemma-farm.github.io/paraweb/gallery/?case=affine)
 
-Compare upstream Newton with relative deformation bounds and local corrections inside PolySolve. The [method, benchmark tables and reproduction guide](affine/README.md) cover shared vertices, time refinement, repeated timings and iteration counts. Try the four-triangle strip with both upstream limits and the sliding tip under both materials.
+Compare upstream Newton with relative deformation bounds, local corrections and [matrix exponential updates](https://lemma-farm.github.io/paraweb/gallery/?case=affine&demo=spin) inside PolySolve. The [method, benchmark tables and reproduction guide](affine/README.md) cover shared vertices, time refinement, repeated timings and iteration counts. Try the four-triangle strip with both upstream limits and the sliding tip under both materials.
 
 ## [Press and wring in 2D](https://lemma-farm.github.io/paraweb/gallery/?case=planar)
 

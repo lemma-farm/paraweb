@@ -43,7 +43,7 @@ function summarize({scene:s,family},result,base,fine) {
       updates++;
       if(it.residual>1e-6) alpha=Math.min(alpha,accepted.alpha);
       for(const tri of s.triangles) {
-        const [a,b,c,d]=gradient(it.direction,it.start,tri);
+        const [a,b,c,d]=gradient(it.update??it.direction,it.start,tri);
         compression=Math.max(compression,(Math.hypot(a-d,b+c)-a-d)/2);
         arc=Math.min(arc,chordMin([1,0,0,1],[1+a,b,c,1+d]));
       }
@@ -100,6 +100,10 @@ for(const [i,c] of all.entries()) {
     const m=summarize(c,runs[v],runs.newton.trace,fine);
     m.ms=median(timings[v].map(a=>a[0]));
     m.wall=median(timings[v].map(a=>a[1]));
+    if(runs.exp) {
+      const pair=difference(scene,runs[v].trace,runs.exp.trace);
+      m.toExp=pair?Math.max(pair.gap,pair.position):null;
+    }
     if(+repeats>1) m.samples=timings[v];
     row.runs[v]=m;
   }

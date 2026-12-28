@@ -34,6 +34,43 @@ The [C++ implementation](../../polyfem-wasm/affine/affine.hpp) modifies proposed
 
 In 143 close pairs on the selected difficult subset, local area correction reduced Hessian requests from 3,654 to 3,372 and trial events from 4,683 to 3,485. It required 696 additional right-hand sides. Summed median optimizer time fell from 1.970 s to 1.823 s. Total time including module setup and CLI work was 38.13 s and 38.08 s. The full seeded survey had a smaller effect. On 1,534 close pairs, 25,554 Hessian requests fell to 25,104, with 1,393 additional solves. The one-pass solver time increased by 0.3%. These measurements support trying the method on difficult strips. They provide little evidence for a general speedup.
 
+## [Matrix exponential and polynomial charts](https://lemma-farm.github.io/paraweb/gallery/?case=affine&demo=spin)
+
+The [nonlinear implementation](../../polyfem-wasm/affine/chart.hpp) takes one free displacement per vertex. Freeze the current positions and shape gradients at each Newton iterate. On each triangle use E = grad_x d as before. Let c be its centroid, or its first pin if it has one. Let d_c be the corresponding mean displacement or zero. The predicted position at fraction t is
+
+    c + t d_c + P(t E) (x_i − c).
+
+With a pinned edge, E annihilates that edge. For a free triangle this convention keeps centroid translation independent of deformation. For one triangle the formula gives exactly A⁺ = P(t E) A. For a mesh, independently exponentiating all the matrices generally breaks agreement. Fit one point per free vertex by least squares over its incident predictions, weighted by rest area, and keep pins fixed. This defines the actual chart R. Every resulting trial is compatible, although the fitted maps may differ from the individual exponentials. This particular fit is a modeling choice.
+
+**Newton in the chart.** The first derivative of R at zero is the identity. Its second derivative acting twice on d averages E (d_i − d_c) with the same weights. For the incremental potential f with gradient g and Hessian H, the quadratic term in the Newton system is
+
+    dᵀ H_chart d = dᵀ H d + g · D²R(0)[d,d].
+
+The implementation assembles the symmetric contribution before factorization on ordinary Newton attempts. A stationary point has g = 0, so its Hessian signature is unchanged. For projected or regularized fallbacks we retain the upstream direction metric and still apply the chart. On a rotating triangle the straight tangent stretches it at second order. The extra term cancels the elastic contribution along a pure rotation, leaving inertia and any external terms. Mixing rotation and stretch can still make the new Hessian indefinite.
+
+**Trials.** Each Armijo trial evaluates R(t d) afresh with the initial tangent slope. Before a move, require the fitted, straight chord to the candidate to retain at least 10⁻⁹ of each current area. Run validity, energy and continuous collision checks for this chord. A failed CCD query backtracks and recomputes the endpoint. The accepted motion uses that exact endpoint. This tests each actual chord, without certifying a continuous exponential arc or the segment between physical time frames. The optional 1D refinement of a linear search is unsupported for these methods. In a saved trace, direction is the tangent and update is the observed displacement after acceptance.
+
+| Name | P(Z) | Matrix products for P |
+| --- | --- | ---: |
+| exp | exp(Z) via the real 2×2 formula, with a small-argument Taylor branch | varies |
+| poly2, t4, t8 | T₂(Z), T₄(Z), T₈(Z) | 1, 3, 7 |
+| cube | T₂(Z / 3)³ | 3 |
+| poly8 | T₂(Z / 4)⁴ | 3 |
+| s16 | T₂(Z / 16)¹⁶ | 5 |
+| s64 | T₄(Z / 16)¹⁶ | 7 |
+| path | same as poly8, omit the chart Hessian term | 3 |
+| straight | I + Z, use the same per-trial checks | 0 |
+
+Tₖ is the degree-k Taylor polynomial of exp. Counts are for this recurrence, excluding geometry, Hessian assembly and solving. The substeps are matrix products at one trial, with one shared-vertex fit at the end. Use successive squaring for powers of two. Cubing and raising to the fourth power each cost two products after the base polynomial. All these nonlinear maps have the same second derivative, so the approximation affects finite steps and later iterates. For a vertical squeeze of magnitude s, T₂(−s/n)ⁿ rebounds after s = n. Moreover, even though the exponential has positive determinant, a Taylor polynomial can be singular. For example T₂ vanishes on the complex pair −1 ± i.
+
+### Examples to replay
+
+* [Spin near a singular Hessian](https://lemma-farm.github.io/paraweb/gallery/?case=affine&demo=spin). The rotational part of the upstream tangent is about 9.13 × 10⁷. The first fraction is 2⁻²⁷. On this neo-Hookean example the Hessian correction drops the rotation to 0.147 and cuts 33 trials to 5. Using the four-piece curve alone takes 134 trials. For 24 nearby neo-Hookean runs, poly8 takes 120 trials against 195. Corrected strain reverses this comparison, with 120 against 72.
+* [One pin, two outcomes](https://lemma-farm.github.io/paraweb/gallery/?case=affine&demo=hinge&left=exp&method=poly8). At the second step of the corrected-strain run the initial generator has eigenvalues near −5.86 and 0.45. The exponential accepts a half step and drops J from 0.101 to 0.0068. The next steps become very small. The quadratic rebounds in the compressive direction, accepts a full step and reaches J ≈ 1.94. For 24 perturbations the stop counts are 0 for poly2 and cube, 1 for poly8, 14 for s16, 18 for s64 and 15 for exp. The neo-Hookean versions all finish.
+* [A strip defeats every degree](https://lemma-farm.github.io/paraweb/gallery/?case=affine&demo=jam). For all 24 corrected-strain perturbations, every curved method in the replicas cohort stopped. Ordinary Newton and local area correction both finished all 24. All methods finished the 24 matched neo-Hookean runs.
+
+The hard subset had 16 exponential stops, all corrected strain. On 128 joint completions, s64 matched the exponential trajectory within the stated threshold 128 times and reproduced its Hessian count 124 times. On the separate strict subset at tolerance 10⁻¹⁰, upstream stopped 77 times and the exponential stopped 29 times. The latter rescued 61 and lost 13. These subsets were selected for upstream difficulty. Different rounding near termination and different directions both affect completion. The straight control helps isolate how much work changes with the modified trial loop itself.
+
 ## Reproduction
 
 Build the [standard engine](../../polyfem-wasm/README.md) once to populate the pinned Ninja build, then from the repository root run
@@ -44,18 +81,18 @@ python3 paraweb/polyfem-wasm/affine/build.py
 node paraweb/gallery/affine/verify.mjs
 ```
 
-The script compiles temporary copies of two PolySolve translation units, relinks the same PolyFEM archives, and writes a separate module under .tools/affine. One WebAssembly instance is used per simulation. To try a playground link, supply its full URL or a path to a scene JSON file. The optional second argument specifies variants and relative limits. The optional last argument writes traces.
+The script compiles temporary copies of four PolySolve translation units, relinks the same PolyFEM archives, and writes a separate module under .tools/affine. One WebAssembly instance is used per simulation. To try a playground link, supply its full URL or a path to a scene JSON file. The optional second argument specifies variants and relative limits. The optional last argument writes traces.
 
 ```bash
-node paraweb/gallery/affine/compare-scene.mjs "$SCENE_URL" newton,pressure,area:0.95,cap /tmp/traces.json
+node paraweb/gallery/affine/compare-scene.mjs "$SCENE_URL" newton,pressure,exp,poly2,cube,poly8,s16,s64,t4,t8,path,straight /tmp/traces.json
 ```
 
-[Verification](verify.mjs) compares whole control traces to the unmodified browser module and independently reconstructs compatible triangle updates from the traces. The checked run verified 42 reference traces and 22,193 directions. The engine is specific to ParaWeb's planar, translational P1 degrees of freedom and fixed Dirichlet pins.
+[Verification](verify.mjs) compares whole control traces to the unmodified browser module and independently reconstructs compatible triangle updates from the traces. The [independent chart check](check-chart.mjs) compares matrix-series predictions against observed positions and checks the Newton equation by finite differences of the composed potential for 12 initial poses. The engine is specific to ParaWeb's planar, translational P1 degrees of freedom and fixed Dirichlet pins.
 
 To rerun measurements, use a fresh output directory for each campaign under .tools/affine. Interrupted runs resume at completed scene IDs with unchanged worker count. JOBS sets the worker count. The gallery data are regenerated by the last three scripts.
 
 ```bash
-for suite in first broad local limits timing speed; do
+for suite in first broad local limits timing speed series replicas; do
   JOBS=6 bash paraweb/gallery/affine/campaign.sh "$suite"
 done
 node paraweb/gallery/affine/collect.mjs
@@ -81,10 +118,12 @@ node --test paraweb/tests/affine.test.mjs
 | limits | 330 | Hard and analytic cases with extra cutoffs and local correction |
 | timing | 40 | Mixed cases, five repetitions |
 | speed | 144 | Hard subset, three repetitions |
+| chart-hard, chart-analytic, chart-local, chart-strict | 144, 186, 192, 144 | Same case IDs as the named cohorts, with polynomial and exponential methods |
+| replicas | 144 | Spin, hinge and strip with 24 joint perturbations per law and case |
 
 Perturbations use uniform velocity offsets within disks proportional to each speed, with analogous force perturbations for applied loads. Vertex offsets in rest and initial meshes are scaled to bound each triangle's relative shape and squared stretch changes. The planar and outlier draws use 15% bounds and leave pins in place. See [the general sampler](../neighbors.js) and [the planar sampler](../planar/perturb.js).
 
 * A close comparison requires both runs to finish with maximum absolute vertex displacement difference and maximum Frobenius difference of F at matching times each ≤ 0.001. Rescued and lost count a change in completion. Different means both finished but exceeded one of those thresholds. Costs compare only the same close pairs for each method. Agreement with the control measures reproducibility of the motion, without certifying physical accuracy.
 * The Hessian counter counts sparse Newton Hessian requests including fallback strategies and failed attempts. A regularized strategy can reuse cached entries. Factors counts LU factorization attempts. Extra counts extra right-hand sides, including the new solve in a damped update. Directions count line-search calls with a recorded iteration, trials include rejected and CCD-bound events. A cap of 50 accepted iterations can still involve more Hessian requests.
-* Arc measures minimum relative determinant along the proposed, unscaled-by-Armijo direction for searches that accepted a trial. Chord instead checks linear interpolation between physical frames. Both use the quadratic interior extremum. Gap and position compare with the nominal time grid. Fine compares F with an upstream h/4 trajectory when available.
+* For the chart variants arc measures minimum relative determinant on the accepted chord. For the original linear variants it uses the full proposed direction before Armijo scaling on searches that accepted a trial. The toExp field is the larger of the position and deformation-gradient gaps against exp, or null unless both runs finished. Chord instead checks linear interpolation between physical frames. Both use the quadratic interior extremum. Gap and position compare with the nominal time grid. Fine compares F with an upstream h/4 trajectory when available.
 * Timings use Node 20 on a shared Ryzen 7 7700 running single-threaded WebAssembly per worker. The harness warms each method and rotates and reverses the order. The ms field covers PolySolve minimization including trace callbacks. Wall covers the whole invocation after module compilation. The repeated groups use the median per case and method, with raw pairs of milliseconds in samples. Other groups are noisy single observations. Hardware and concurrent load affect timings. The GPU and a native desktop solver were not benchmarked.

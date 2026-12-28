@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import {optimize,methods} from './engine.mjs';
+import {charts} from './charts.js';
+import {chart,checkNewton} from './check-chart.mjs';
+import {sample} from '../scenes.js';
 import {run} from '../engine.mjs';
 import {cases} from './cases.mjs';
 import {gradient,chordMin} from '../measure.js';
@@ -9,6 +12,13 @@ import {gradient,chordMin} from '../measure.js';
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-7*Math.max(1,Math.abs(y)),x+' versus '+y);
 function check(scene,it,method,limit) {
   for(const i of scene.pinned) for(const v of it.direction[i]) near(v,0);
+  if(charts.includes(method)) {
+    if(!it.update) return;
+    const alpha=it.trials.find(t=>t.accepted).alpha;
+    const ref=chart(scene,it.start,it.direction,method,alpha);
+    for(const [i,p] of ref.entries()) p.forEach((v,k)=>near(v,it.start[i][k]+it.update[i][k]));
+    it={...it,direction:it.update};
+  }
   for(const tri of scene.triangles) {
     const [a,b,c,d]=gradient(it.direction,it.start,tri);
     const [u,v,w,z]=gradient(it.start,scene.rest,tri);
@@ -19,6 +29,7 @@ function check(scene,it,method,limit) {
     for(const i of tri) apply(scene.rest[i]).forEach((x,j)=>near(x+bNext[j],pos(i)[j]));
     if(method==='newton') continue;
     const min=chordMin([1,0,0,1],[1+a,b,c,1+d]);
+    if(charts.includes(method)) { assert.ok(min>0); continue; }
     if(['area','pressure','fraction','safety'].includes(method)) {
       assert.ok(min>=1-limit-1e-6,method+' area ratio '+min);
     } else {
@@ -30,6 +41,14 @@ function check(scene,it,method,limit) {
   }
 }
 let count=0,comparisons=0;
+for(const law of ['matched','balanced']) for(const shape of ['tip','hinge','free','square','strip','fan']) {
+  const s=sample(shape,1,law);
+  s.params.dt=.005;
+  s.params.steps=1;
+  const {trace}=await optimize(s,'exp');
+  checkNewton(s,trace.steps[0].iterations[0],'exp');
+}
+console.log('Verified the pullback Newton equations for 12 initial poses.');
 const seen=new Set();
 for(const group of ['timing','analytic']) for(const {scene,family,material} of cases(group)) {
   const name=family+material;

@@ -43,7 +43,7 @@ The loaded-triangle replay shows the first update accepting α = 0.375 after tes
 
 ## Experimental affine updates
 
-[Build the research solver](../gallery/affine/README.md) after the standard browser build. The separate [relink script](affine/build.py) compiles temporary copies of the pinned PolySolve Newton and Solver translation units with [the relative update rules](affine/affine.hpp) and [timing hooks](affine/hooks.hpp). It reuses the upstream FE, material, contact, linear solver and line search objects from the build above. The experimental module and executable stay in the local tools directory. Published v1 scenes keep the regular engine and encoding. The gallery reads precomputed comparisons.
+[Build the research solver](../gallery/affine/README.md) after the standard browser build. The separate [relink script](affine/build.py) compiles temporary copies of the pinned PolySolve Newton, Solver, LineSearch and Backtracking translation units with [the relative update rules](affine/affine.hpp) and [timing hooks](affine/hooks.hpp). The [nonlinear chart](affine/chart.hpp) adds the gradient-dependent Hessian term, a compatible exponential or polynomial endpoint at each trial and fresh chord checks before the upstream Armijo criterion. It reuses the upstream FE, material, contact and linear solver objects from the build above. The linear methods retain the ordinary line search path. The experimental module and executable stay in the local tools directory. Published v1 scenes keep the regular engine and encoding. The gallery reads precomputed comparisons.
 
 ## C/C++ sources and reference scenes
 

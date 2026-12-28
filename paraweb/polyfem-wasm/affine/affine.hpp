@@ -26,14 +26,15 @@ extern "C" EMSCRIPTEN_KEEPALIVE double affine_stat(int i) {
 }
 void accumulate_time(double elapsed) { stats.ms+=elapsed; ++stats.solves; }
 
-enum Method { Ordinary, Cap, Euclidean, Inverse, Frobenius, Area, Ridge, Hybrid, LocalNorm, Smooth, Fraction, Pressure, Safety };
+enum Method { Ordinary, Cap, Euclidean, Inverse, Frobenius, Area, Ridge, Hybrid, LocalNorm, Smooth, Fraction, Pressure, Safety,
+              Exponential, Quadratic, Poly8, PathOnly, Taylor4, Taylor8, Cube, Scale16, Scale64, Straight };
 struct Node {
     double X,Y,x,y;
     int offset, freeX,freeY;
 };
 struct Element {
     int id[3];
-    double gx[3],gy[3],weight;
+    double gx[3],gy[3],weight,share[3],pivot[3];
 };
 struct Mesh {
     Method method=Ordinary;
@@ -49,6 +50,7 @@ struct Mesh {
         limit=in[1];
         ready=true;
         if (method==Ordinary) return;
+        if (method>=Exponential) limit=1-1e-9; // chord guard on the fitted step
         const int n=int(in[2]), m=int(in[3]);
         // The v1 lift is a permutation plus Dirichlet constants. Recover its
         // linear part once, including nonzero prescribed displacements.
@@ -75,6 +77,19 @@ struct Mesh {
             const Node &a=nodes[e.id[0]], &b=nodes[e.id[1]], &c=nodes[e.id[2]];
             e.weight=0.5*std::abs((b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X));
             elements.push_back(e);
+        }
+        if(method>=Exponential) {
+            std::vector<double> areas(n,0);
+            for(const Element &e:elements) for(int i:e.id) areas[i]+=e.weight;
+            for(Element &e:elements) {
+                int pin=-1;
+                for(int j=0;j<3;++j) {
+                    const Node &v=nodes[e.id[j]];
+                    if(pin<0 && v.freeX<0 && v.freeY<0) pin=j;
+                    e.share[j]=e.weight/areas[e.id[j]];
+                }
+                for(int j=0;j<3;++j) e.pivot[j]=pin<0?1./3:double(pin==j);
+            }
         }
     }
 
@@ -207,6 +222,8 @@ struct Mesh {
     }
 } mesh;
 
+#include "chart.hpp"
+
 bool filtered=false;
 void start_direction() { filtered=false; }
 
@@ -216,6 +233,7 @@ void modify(Problem &obj,const Vec &x,const Vec &g,const Problem::THessian &H,
     if(!mesh.ready) mesh.initialize(obj,x.size());
     const Method method=mesh.method;
     if(method==Ordinary || !(g.dot(d)<0)) return;
+    if(curved()) { if(method!=Straight) ++stats.changed; return; }
     mesh.update(obj,x);
     const double bound=mesh.scale(d);
     if(bound>=1) return;
@@ -270,6 +288,7 @@ void fallback(Problem &obj,const Vec &x,Vec &d) {
     if(!mesh.ready) mesh.initialize(obj,x.size());
     if(mesh.method==Ordinary) return;
     mesh.update(obj,x);
+    if(curved()) return;
     const double t=mesh.scale(d);
     if(t<1) { d*=t; ++stats.changed; }
 }

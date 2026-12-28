@@ -45,13 +45,29 @@
 #affine .af-residual {color:#1859ae;margin:.3rem 0 0}
 #affine .screen+.screen .af-residual {color:#00695e}
 #affine .af-residual svg {width:100%;display:block}
-#af-refinement p {font-size:.92rem;margin:.5rem 0}
-#af-refinement table {margin:.3rem 0}
+:is(#af-hinge,#af-refinement) p {font-size:.92rem;margin:.5rem 0}
+:is(#af-hinge,#af-refinement) table {margin:.3rem 0}
 #af-refinement :is(td,th) {font-size:.85rem;padding:.38rem .5rem}
 #af-refinement tbody td:nth-child(3) {color:var(--green);font-weight:650}
 @media(max-width:540px) {
   #affine .controls label:has(#af-law),#affine .controls label:has(#af-method),
   #affine .controls label:has(#af-group),#affine .controls label:has(#af-demo) {grid-column:span 2}
-  #af-refinement th {white-space:normal;line-height:1.15}
-  #af-refinement :is(th,td) {font-size:.76rem;padding:.35rem}
+  :is(#af-hinge,#af-refinement) th {white-space:normal;line-height:1.15}
+  :is(#af-hinge,#af-refinement) :is(th,td) {font-size:.76rem;padding:.35rem}
+}
+#affine .af-links {margin:.3rem 0;font-size:.92rem;line-height:1.75}
+#af-compression {scroll-margin-top:12px}
+#af-compression .controls {margin:.9rem 0 0}
+#af-compression input {width:100%;margin:.5rem 0}
+#af-compression output {display:inline;color:#00695e;font-variant-numeric:tabular-nums}
+.af-curves {display:grid;grid-template-columns:1.8fr 1fr;gap:1.5rem;align-items:center;margin:.9rem 0}
+.af-chart svg {display:block;width:100%}
+.af-formula {font-size:1.65rem;line-height:1.3}
+.af-heights {font-size:.98rem}
+.af-heights b {display:flex;justify-content:space-between;gap:.5rem;padding:.5rem 0;color:#1859ae;border-bottom:1px solid #dae4e9;font-variant-numeric:tabular-nums}
+.af-heights b+b {color:#00695e}
+.af-price {font-size:.92rem}
+@media(max-width:700px) {
+  .af-curves {grid-template-columns:1fr;gap:.3rem}
+  .af-formula {font-size:1.3rem}
 }

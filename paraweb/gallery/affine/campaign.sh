@@ -20,5 +20,9 @@ case "${1:-}" in
     timing) launch_affine_batch timing timing newton,cap,area,pressure,inverse,ridge 5 "$workers";;
     local) launch_affine_batch local local newton,cap,area,pressure 1 "$workers";;
     speed) launch_affine_batch speed hard newton,area,pressure 3 "$workers";;
-    *) echo 'Choose first, broad, limits, timing, local or speed.' >&2; exit 1;;
+    series) launch_affine_batch series hard,analytic,local,strict newton,pressure,straight,exp,poly2,t4,t8,cube,poly8,s16,s64,path 1 "$workers";;
+    scaling) launch_affine_batch scaling survey,nearby,contacts,planar newton,pressure,exp,poly2,poly8,s64 1 "$workers";;
+    replicas) launch_affine_batch replicas replicas newton,pressure,exp,poly2,cube,poly8,s16,s64,path 1 "$workers";;
+    repeat) launch_affine_batch repeat hard newton,pressure,straight,exp,poly2,t4,t8,cube,poly8,s16,s64,path 3 "$workers";;
+    *) echo 'Choose first, broad, limits, timing, local, speed, series, scaling, replicas or repeat.' >&2; exit 1;;
 esac

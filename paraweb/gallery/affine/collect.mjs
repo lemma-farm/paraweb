@@ -1,17 +1,18 @@
 import {readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
+import {charts} from './charts.js';
 import {groups,compare} from './results.js';
 import {cases} from './cases.mjs';
 
 const records=[];
-for(const name of ['first','broad','limits','timing','local','speed']) {
+for(const name of ['first','broad','limits','timing','local','speed','series','replicas']) {
   const dir=new URL('../../../.tools/affine/'+name+'/',import.meta.url);
   const items=readdirSync(dir).filter(f=>f.endsWith('.jsonl'))
     .flatMap(f=>readFileSync(new URL(f,dir),'utf8').trim().split('\n').map(JSON.parse));
-  if(name==='limits'||name==='speed') for(const row of items) {
+  if(['limits','speed','series','scaling','repeat'].includes(name)) for(const row of items) {
     row.source=row.group;
-    row.group=name;
+    row.group=name==='series'||name==='scaling'?'chart-'+row.source:name;
   }
   records.push(...items);
 }
@@ -19,7 +20,7 @@ records.sort((a,b)=>a.id.localeCompare(b.id));
 const summary={};
 for(const group of Object.keys(groups)) {
   const rows=records.filter(r=>r.group===group);
-  const expected=(group==='limits'?['hard','analytic']:group==='speed'?['hard']:[group]).flatMap(g=>[...cases(g)].map(c=>c.id));
+  const expected=(group==='limits'?['hard','analytic']:['speed','repeat'].includes(group)?['hard']:[group.replace(/^chart-/,'')]).flatMap(g=>[...cases(g)].map(c=>c.id));
   assert.deepEqual(rows.map(r=>r.id).sort(),expected.sort());
   const methods=Object.keys(rows[0].runs);
   for(const row of rows) {
@@ -27,6 +28,7 @@ for(const group of Object.keys(groups)) {
     for(const [method,r] of Object.entries(row.runs)) {
       if(!r.fail) assert.equal(r.completed,row.steps);
       if(method!=='newton') assert.ok(r.arc>0,row.id+' '+method+' '+r.arc);
+      if(charts.includes(method)) continue;
       if(method.startsWith('area')||['pressure','fraction','safety'].includes(method)) {
         const limit=Number(method.split(':')[1]||.8);
         assert.ok(r.arc>=1-limit-1e-5,row.id+' area '+r.arc);
