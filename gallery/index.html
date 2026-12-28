@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dynamics gallery · ParaWeb</title>
-  <script type="module" crossorigin src="../v1/assets/gallery-DZrGf8Hc.js"></script>
+  <script type="module" crossorigin src="../v1/assets/gallery-pW-FHGxF.js"></script>
   <link rel="modulepreload" crossorigin href="../v1/assets/state-C34Q12k8.js">
-  <link rel="stylesheet" crossorigin href="../v1/assets/gallery-DVumR4vz.css">
+  <link rel="stylesheet" crossorigin href="../v1/assets/gallery-DBMkuDmE.css">
 </head>
 <body>
   <header><nav>
@@ -21,10 +21,12 @@
     <section id="potential" hidden></section>
     <section id="contact" hidden></section>
     <section id="planar" hidden></section>
+    <section id="affine" hidden></section>
     <div id="home" hidden>
       <h1>Small meshes, surprising motion</h1>
       <p class="lead">What makes a simulation hard? Follow a corner, compare the two materials and change one thing at a time. Every preview uses saved solutions.</p>
       <div class="legend"><span class="key matched">Neo-Hookean</span><span class="key balanced">Corrected squared strain</span><span>Dashed lines show the start and vertex paths.</span></div>
+      <div class="studies">
       <a class="plot-link" href="?case=potential"><svg viewBox="0 0 46 35" aria-hidden="true" fill="none" stroke-width="1.7">
         <ellipse cx="23" cy="18" rx="21" ry="15" stroke="#ad5126"/><ellipse cx="23" cy="19" rx="16" ry="11" stroke="#974683"/>
         <ellipse cx="23" cy="19" rx="11" ry="7" stroke="#415fb2"/><ellipse cx="23" cy="19" rx="5" ry="3" stroke="#007674"/></svg>
@@ -37,6 +39,12 @@
         <path d="M5 2H41V10H5Z" fill="#b5d8ff" stroke="#1859b4"/><path d="M9 13H37L33 18L27 19L25 32H21L19 19L13 18Z" fill="#ffdbc7" stroke="#ad5126"/>
         <path d="M1 22H16V28H1ZM30 22H45V28H30Z" fill="#e1e9ec" stroke="#314c5b"/></svg>
         <span>Press, squeeze, twist and wind in 2D →</span></a>
+      <a class="plot-link" href="?case=affine"><svg viewBox="0 0 46 35" aria-hidden="true" stroke-width="1.7">
+        <path d="M4 31L23 3L42 31Z" fill="#dbeaf8" stroke="#1859b4" stroke-dasharray="4 3"/>
+        <path d="M4 31L8 16L42 31Z" fill="#d1efea" stroke="#00695e"/>
+        <circle cx="8" cy="16" r="3" fill="#00695e"/></svg>
+        <span>Newton steps in moving triangles →</span></a>
+      </div>
       <details class="findings"><summary>When does a hard example carry over to the other material?</summary>
         <div>
           <p><a href="?case=survey&amp;metric=difference&amp;cut=0.25">Changing the time step</a> strongly changed the motion in both laws for 213 of 243 sensitive neo-Hookean examples. With a stricter cutoff the overlap fell to 10 of 20. The meshes and stiffness at rest were matched.</p>
