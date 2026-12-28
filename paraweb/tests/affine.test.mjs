@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {chordMin,gradient} from '../gallery/measure.js';
 import {charts,multiplier,products} from '../gallery/affine/charts.js';
-import {compare,groups,labels} from '../gallery/affine/results.js';
+import {compare,groups,labels,sharedCases} from '../gallery/affine/results.js';
 import {encodeState,readState} from '../playground/state.js';
 import {run} from '../gallery/engine.mjs';
 
@@ -41,6 +41,7 @@ test('affine replay poses agree at all shared vertices and satisfy the relative 
             }
             if(charts.includes(method)) {
               assert.ok(chordMin([1,0,0,1],[a,b,c,d])>0);
+              if(method.endsWith('-floor')) assert.ok(chordMin([1,0,0,1],[a,b,c,d])>.2-1e-5);
             } else if(method==='area'||method==='pressure') {
               assert.ok(chordMin([1,0,0,1],[a,b,c,d])>=.2-1e-5);
             } else {
@@ -89,10 +90,10 @@ test('the strip recovery agrees with the higher-budget Newton run',()=>{
 
 test('benchmark populations, pair accounting, and work counters are consistent',()=>{
   const sizes={survey:1536,hard:144,strict:144,analytic:186,planar:132,nearby:384,
-    contacts:192,local:192,speed:144,limits:330,timing:40,replicas:144,repeat:144};
+    contacts:192,local:192,speed:144,limits:330,timing:40,replicas:144,repeat:144,recovery:50};
   for(const group of Object.keys(groups)) {
     const rows=records.filter(r=>r.group===group);
-    assert.equal(rows.length,sizes[group.replace(/^chart-/,'')]);
+    assert.equal(rows.length,sizes[group.replace(/^(chart|guarded)-/,'')]);
     assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
     assert.equal(rows.filter(r=>r.material==='balanced').length,rows.length/2);
     for(const method of Object.keys(rows[0].runs)) {
@@ -180,4 +181,31 @@ test('a faithful approximation can reproduce a failure on one pinned triangle',(
   assert.equal(joint.length,128);
   assert.ok(joint.every(r=>r.runs.s64.toExp<=.001));
   assert.equal(joint.filter(r=>r.runs.s64.hessians===r.runs.exp.hessians).length,124);
+});
+
+test('survey work comparisons share a denominator and the retest covers all exponential stops',()=>{
+  const survey=records.filter(r=>r.group==='chart-survey');
+  const stops=survey.filter(r=>r.runs.exp.fail);
+  assert.equal(stops.length,25);
+  assert.ok(stops.every(r=>r.material==='balanced'));
+  const shared=sharedCases(survey);
+  assert.equal(shared.length,1498);
+  assert.equal(compare(shared,'newton').after.directions,24249);
+  assert.equal(compare(shared,'pressure').after.directions,23947);
+  assert.equal(compare(shared,'exp').after.directions,32537);
+  const retry=records.filter(r=>r.group==='recovery'&&r.material==='balanced');
+  assert.deepEqual(retry.map(r=>r.id.replace('recovery.','survey.')).sort(),stops.map(r=>r.id).sort());
+  assert.equal(retry.filter(r=>r.runs['exp-floor'].fail).length,20);
+  assert.ok(retry.every(r=>!r.runs.pressure.fail));
+});
+
+test('the hinge rebound and strip stall survive nearby shape and velocity perturbations',()=>{
+  for(const [family,counts] of [['hinge',[0,0,1,14,18,15]],['strip',[24,24,24,24,24,24]]]) {
+    const rows=records.filter(r=>r.group==='replicas'&&r.family===family);
+    const methods=['poly2','cube','poly8','s16','s64','exp'];
+    const stops=law=>methods.map(m=>rows.filter(r=>r.material===law&&r.runs[m].fail).length);
+    assert.deepEqual(stops('balanced'),counts);
+    assert.deepEqual(stops('matched'),counts.map(()=>0));
+    assert.ok(rows.every(r=>!r.runs.newton.fail&&!r.runs.pressure.fail));
+  }
 });

@@ -64,6 +64,16 @@ export function* cases(group) {
         return s;
       });
     }
+  } else if(group==='recovery') {
+    // All 25 stalls of exp in the 1,536-case survey, paired across laws.
+    const stopped={fan:[16,51,60,95],free:[13,34,35,46,97,120],hinge:[7,75],
+      strip:[6,20,29,41,55,57,67,80,101,102,113,115,125]};
+    for(const [shape,indices] of Object.entries(stopped)) for(const i of indices)
+      yield* pair(shape,i,m=>{
+        const s=sample(shape,i,m);
+        s.params.tolerance=1e-6;
+        return s;
+      });
   } else if(group==='replicas') {
     // Success and failure modes identified in the chart sweep.
     for(const family of ['spin','hinge','strip']) for(let i=0;i<24;i++) {

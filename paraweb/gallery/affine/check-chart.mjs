@@ -8,6 +8,7 @@ const times=([a,b,c,d],[e,f,g,h])=>[a*e+b*g,a*f+b*h,c*e+d*g,c*f+d*h];
 const plus=(a,b)=>a.map((x,i)=>x+b[i]);
 const scale=(a,k)=>a.map(x=>k*x);
 function matrix(m,z) {
+  m=m.replace(/-floor$/,'');
   if(m==='straight') return plus(I,z);
   let [degree,n]=formulas[m];
   if(m==='exp') {

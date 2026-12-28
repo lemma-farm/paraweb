@@ -43,7 +43,8 @@ export function compression(host) {
   };
   select.onchange=slider.oninput=draw;
   return method=>{
-    select.value=methods.includes(method)?method:'poly8';
+    const key=method.replace(/-floor$/,'');
+    select.value=methods.includes(key)?key:'poly8';
     draw();
   };
 }

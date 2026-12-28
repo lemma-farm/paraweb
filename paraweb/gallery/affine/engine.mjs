@@ -1,3 +1,4 @@
+import {charts} from './charts.js';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {simulatePolyfem} from '../../playground/polyfem.js';
@@ -7,7 +8,6 @@ const dir=process.env.POLYFEM_TOOLS ? pathToFileURL(process.env.POLYFEM_TOOLS+'/
 const {default:create}=await import(new URL('polyfem.mjs',dir));
 const wasm=await WebAssembly.compile(await readFile(new URL('polyfem.wasm',dir)));
 
-import {charts} from './charts.js';
 export const methods=['newton','cap','euclidean','inverse','norm','area','ridge','hybrid','local-norm','smooth','fraction','pressure','safety',...charts];
 export async function optimize(scene,method='newton',limit=.8) {
   const id=methods.indexOf(method);

@@ -29,7 +29,11 @@ function check(scene,it,method,limit) {
     for(const i of tri) apply(scene.rest[i]).forEach((x,j)=>near(x+bNext[j],pos(i)[j]));
     if(method==='newton') continue;
     const min=chordMin([1,0,0,1],[1+a,b,c,1+d]);
-    if(charts.includes(method)) { assert.ok(min>0); continue; }
+    if(charts.includes(method)) {
+      assert.ok(min>0);
+      if(method.endsWith('-floor')) assert.ok(min>=1-limit-1e-6);
+      continue;
+    }
     if(['area','pressure','fraction','safety'].includes(method)) {
       assert.ok(min>=1-limit-1e-6,method+' area ratio '+min);
     } else {
@@ -49,13 +53,15 @@ for(const law of ['matched','balanced']) for(const shape of ['tip','hinge','free
   checkNewton(s,trace.steps[0].iterations[0],'exp');
 }
 console.log('Verified the pullback Newton equations for 12 initial poses.');
+const selected=process.argv.slice(2);
+const variants=selected.length?[...new Set(['newton',...selected])]:methods;
 const seen=new Set();
 for(const group of ['timing','analytic']) for(const {scene,family,material} of cases(group)) {
   const name=family+material;
   if(seen.has(name)) continue;
   seen.add(name);
   const control=await run(scene);
-  for(const method of methods) {
+  for(const method of variants) {
     const {trace,stats}=await optimize(scene,method,.8);
     if(method==='newton') {
       assert.deepEqual(trace,control);

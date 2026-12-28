@@ -1,7 +1,11 @@
 export const chartGroups={
+  'guarded-hard':'20% floor · hard subset','guarded-replicas':'20% floor · spin, hinge and strip',
+  recovery:'20% floor · exponential stalls',
   'chart-hard':'Exponential · hard subset','chart-analytic':'Exponential · targeted tests',
   'chart-local':'Exponential · nearby strips and tips','chart-strict':'Exponential · strict tolerance',
-  replicas:'Exponential · spin, hinge and strip variations',
+  'chart-survey':'Exponential · full survey','chart-nearby':'Exponential · perturbed stress tests',
+  'chart-contacts':'Exponential · perturbed contacts','chart-planar':'Exponential · press, twist and winding',
+  replicas:'Exponential · spin, hinge and strip variations',repeat:'Exponential · hard subset timings',
 };
 export const groups={
   survey:'Seeded survey',hard:'Hard survey subset',strict:'Strict tolerance subset',
@@ -13,6 +17,7 @@ export const labels={
   euclidean:'Euclidean projection',inverse:'Hessian projection',norm:'Full map cap',
   ridge:'Relative damping',hybrid:'Projection + cap','local-norm':'Local map cap',
   smooth:'Smooth projection',fraction:'Area + norm 2',safety:'Area + norm 6',
+  'exp-floor':'Exp + area floor','poly8-floor':'T2 × 4 + area floor','s64-floor':'T4 × 16 + area floor',
   exp:'Matrix exponential',poly2:'Taylor 2',t4:'Taylor 4',t8:'Taylor 8',
   cube:'Taylor 2 × 3',poly8:'Taylor 2 × 4',s16:'Taylor 2 × 16',s64:'Taylor 4 × 16',
   straight:'Straight control',path:'Curve only · T2 × 4',
@@ -23,6 +28,10 @@ export function outcome(row,method) {
   if(v.fail) return b.fail?'bothFail':'lost';
   if(b.fail) return 'rescued';
   return Math.max(v.gap,v.position)<=1e-3?'same':'different';
+}
+
+export function sharedCases(rows) {
+  return rows.filter(r=>Object.keys(r.runs).every(m=>outcome(r,m)==='same'));
 }
 
 // Ratios are formed from sums over the same paired rows. Do not mix in

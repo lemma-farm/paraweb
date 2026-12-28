@@ -27,7 +27,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE double affine_stat(int i) {
 void accumulate_time(double elapsed) { stats.ms+=elapsed; ++stats.solves; }
 
 enum Method { Ordinary, Cap, Euclidean, Inverse, Frobenius, Area, Ridge, Hybrid, LocalNorm, Smooth, Fraction, Pressure, Safety,
-              Exponential, Quadratic, Poly8, PathOnly, Taylor4, Taylor8, Cube, Scale16, Scale64, Straight };
+              Exponential, Quadratic, Poly8, PathOnly, Taylor4, Taylor8, Cube, Scale16, Scale64, Straight,
+              ExpFloor, Poly8Floor, Scale64Floor };
 struct Node {
     double X,Y,x,y;
     int offset, freeX,freeY;
@@ -50,7 +51,12 @@ struct Mesh {
         limit=in[1];
         ready=true;
         if (method==Ordinary) return;
-        if (method>=Exponential) limit=1-1e-9; // chord guard on the fitted step
+        // The extra floor is tested on fitted endpoints, without changing
+        // either the tangent or its pullback Hessian.
+        if (method==ExpFloor) method=Exponential;
+        else if (method==Poly8Floor) method=Poly8;
+        else if (method==Scale64Floor) method=Scale64;
+        else if (method>=Exponential) limit=1-1e-9;
         const int n=int(in[2]), m=int(in[3]);
         // The v1 lift is a permutation plus Dirichlet constants. Recover its
         // linear part once, including nonzero prescribed displacements.
