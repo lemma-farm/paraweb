@@ -394,6 +394,7 @@ async function start() {
     potential:['Triangle potential',()=>import('./potential-view.js')],
     contact:['Two tips collide',()=>import('./contact/view.js')],
     planar:['Press and wring in 2D',()=>import('./planar/view.js')],
+    affine:['Newton steps in moving triangles',()=>import('./affine/view.js')],
   };
   if (Object.hasOwn(views,view)) {
     const [title,load]=views[view];

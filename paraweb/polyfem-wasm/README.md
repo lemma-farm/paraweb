@@ -41,6 +41,10 @@ Both full browser backends use this C++ implementation. The compact C and JavaSc
 
 The loaded-triangle replay shows the first update accepting α = 0.375 after testing the next point at 0.5. [Open the example](https://lemma-farm.github.io/paraweb/v1/#scene=v1.01358e5b0a83301444bb96fb3d95243ea06e45fc883642216a1a9522a56bed563a3eca854c4e384ceef7f296464a09a35f3bd75fdbb10f363a814429ab4a41d5a8f47e2ae8ba86ccc7bb86d9a82319103342206c16a4e54d6f0e4c52e086cefac941b3283139740a69acb743ebeed7e9b9f043e61ced631036fded1c735c98c59e6c7dedfd125df076a5c94991710e4f9da9cf4cb9cae707).
 
+## Experimental affine updates
+
+[Build the research solver](../gallery/affine/README.md) after the standard browser build. The separate [relink script](affine/build.py) compiles temporary copies of the pinned PolySolve Newton and Solver translation units with [the relative update rules](affine/affine.hpp) and [timing hooks](affine/hooks.hpp). It reuses the upstream FE, material, contact, linear solver and line search objects from the build above. The experimental module and executable stay in the local tools directory. Published v1 scenes keep the regular engine and encoding. The gallery reads precomputed comparisons.
+
 ## C/C++ sources and reference scenes
 
 The full engines run upstream [PolyFEM elasticity](https://github.com/polyfem/polyfem/blob/76205bfd1247570abbb9e552347b8b44cc62b0b2/src/polyfem/assembler/NeoHookeanElasticity.cpp), [implicit Euler](https://github.com/polyfem/polyfem/blob/76205bfd1247570abbb9e552347b8b44cc62b0b2/src/polyfem/time_integrator/ImplicitEuler.cpp), and [PolySolve line search](https://github.com/polyfem/polysolve/blob/2c110641867c01de40418b56f2586f590c17c862/src/polysolve/nonlinear/line_search/LineSearch.cpp). Inspect the browser adaptations in the [PolyFEM patch](polyfem.patch), [PolySolve patch](polysolve.patch), [trace adapter](trace.cpp), and [single-worker scheduler](serial/serial.hpp).

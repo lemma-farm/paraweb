@@ -1,0 +1,57 @@
+#affine {max-width:1070px;margin:auto}
+#affine h1 {margin:.3rem 0 .45rem;font-size:clamp(2rem,4vw,2.7rem)}
+#affine article {margin-top:1.2rem;padding:clamp(12px,1.8vw,22px)}
+#affine article:first-of-type .controls {margin:0 0 .9rem}
+#affine .controls {align-items:end;gap:10px}
+#affine .controls label {flex:auto}
+#affine .controls a {font-size:.84rem;margin-bottom:.5rem}
+#affine .screen-head {padding:.6rem .9rem}
+#affine .screen-head b {color:#1859ae}
+#affine .screen-head span {font-size:.81rem}
+#affine .screen+.screen .screen-head b {color:#00695e}
+#affine .screen+.screen .mesh {
+  background-image:radial-gradient(#9fb9c45e .7px, transparent .9px),linear-gradient(112deg,#eefaf7,#f3f8f6)
+}
+#affine .mesh svg {max-height:232px}
+#affine .screen output {padding:.5rem .9rem 0}
+#affine .af-counts {display:grid;grid-template-columns:repeat(2,1fr);padding:.5rem .9rem;gap:.3rem 1rem}
+#affine .af-counts span {display:flex;justify-content:space-between;align-items:baseline;color:var(--muted)}
+#affine .af-counts b {color:var(--ink);font-variant-numeric:tabular-nums}
+#affine .transport output {font-size:.82rem;min-width:8rem;text-align:right;font-variant-numeric:tabular-nums}
+#affine .transport button:disabled {opacity:.55;cursor:default}
+#affine details p,#affine .af-report p {font-size:.92rem;margin:.5rem 0}
+#affine .af-report th {background:#f1f5f8}
+#affine .af-report :is(th,td) {font-size:.8rem;padding:.65rem .4rem}
+#affine .af-report :is(th,td):first-child {position:sticky;left:0;background:#f1f5f8;font-weight:640}
+#affine .af-report tbody tr:first-child {color:#1859ae;font-weight:600}
+#affine .af-report tbody tr:hover {background:#ecf6f3}
+#affine .af-download {margin-top:1rem;font-size:.88rem}
+@media(max-width:850px) {
+  #affine .screen-head {display:grid;gap:2px}
+  #affine .af-counts {grid-template-columns:1fr;gap:0}
+}
+@media(max-width:580px) {
+  #affine .controls {display:grid;grid-template-columns:1fr 1fr}
+  #affine .controls label {min-width:0}
+  #affine .controls select {width:100%;font-size:.76rem;padding:.38rem .25rem}
+  #affine .controls a {grid-column:span 2;margin-bottom:0}
+  #affine .screen-head,#affine .af-counts {padding:.36rem .45rem;font-size:.73rem}
+  #affine .screen output {font-size:.68rem;padding:.35rem .45rem 0}
+  #affine .screen-head span {font-size:.68rem;min-height:2rem}
+  #affine .screen-head b {min-height:2.1rem}
+  #affine .transport output {min-width:6.5rem;font-size:.72rem}
+  #affine .af-report :is(th,td):first-child {white-space:normal;min-width:6rem;width:6rem}
+}
+#affine .af-residual {color:#1859ae;margin:.3rem 0 0}
+#affine .screen+.screen .af-residual {color:#00695e}
+#affine .af-residual svg {width:100%;display:block}
+#af-refinement p {font-size:.92rem;margin:.5rem 0}
+#af-refinement table {margin:.3rem 0}
+#af-refinement :is(td,th) {font-size:.85rem;padding:.38rem .5rem}
+#af-refinement tbody td:nth-child(3) {color:var(--green);font-weight:650}
+@media(max-width:540px) {
+  #affine .controls label:has(#af-law),#affine .controls label:has(#af-method),
+  #affine .controls label:has(#af-group),#affine .controls label:has(#af-demo) {grid-column:span 2}
+  #af-refinement th {white-space:normal;line-height:1.15}
+  #af-refinement :is(th,td) {font-size:.76rem;padding:.35rem}
+}

@@ -10,6 +10,10 @@ We separate three questions.
 
 The numerical search is finite. A single triangle already exhibits all three problems. Taking a parameter close to cancellation or increasing the kick can make the sample extremes arbitrarily misleading as estimates of a universal worst case.
 
+## [Newton steps in moving triangles](https://lemma-farm.github.io/paraweb/gallery/?case=affine)
+
+Compare upstream Newton with relative deformation bounds and local corrections inside PolySolve. The [method, benchmark tables and reproduction guide](affine/README.md) cover shared vertices, time refinement, repeated timings and iteration counts. Try the four-triangle strip with both upstream limits and the sliding tip under both materials.
+
 ## [Press and wring in 2D](https://lemma-farm.github.io/paraweb/gallery/?case=planar)
 
 The [IPC squeeze-out](https://ipc-sim.github.io/) suggests a planar slot. The [C-IPC twisted cylinder](https://ipc-sim.github.io/C-IPC/) combines shear, layer contact and out-of-plane buckling. Here the annulus and curled strip isolate two parts of that motion. We model elastic solids in the plane, with free motion after an initial kick, frictionless IPC contact and fixed supports where shown. There is no shell bending or prescribed rotation. We match the full tangent at rest using neo-Hookean G = 5, ν = 0 and corrected squared strain μ = 1.
