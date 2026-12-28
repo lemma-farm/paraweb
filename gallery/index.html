@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dynamics gallery · ParaWeb</title>
-  <script type="module" crossorigin src="../v1/assets/gallery-B5y0pV7N.js"></script>
+  <script type="module" crossorigin src="../v1/assets/gallery-DZrGf8Hc.js"></script>
   <link rel="modulepreload" crossorigin href="../v1/assets/state-C34Q12k8.js">
   <link rel="stylesheet" crossorigin href="../v1/assets/gallery-DVumR4vz.css">
 </head>
@@ -20,6 +20,7 @@
   <main>
     <section id="potential" hidden></section>
     <section id="contact" hidden></section>
+    <section id="planar" hidden></section>
     <div id="home" hidden>
       <h1>Small meshes, surprising motion</h1>
       <p class="lead">What makes a simulation hard? Follow a corner, compare the two materials and change one thing at a time. Every preview uses saved solutions.</p>
@@ -27,11 +28,15 @@
       <a class="plot-link" href="?case=potential"><svg viewBox="0 0 46 35" aria-hidden="true" fill="none" stroke-width="1.7">
         <ellipse cx="23" cy="18" rx="21" ry="15" stroke="#ad5126"/><ellipse cx="23" cy="19" rx="16" ry="11" stroke="#974683"/>
         <ellipse cx="23" cy="19" rx="11" ry="7" stroke="#415fb2"/><ellipse cx="23" cy="19" rx="5" ry="3" stroke="#007674"/></svg>
-        <span>Explore the static potential of one triangle →</span></a>
+        <span>Static potential of one triangle →</span></a>
       <a class="plot-link" href="?case=contact"><svg viewBox="0 0 46 35" aria-hidden="true" stroke-width="1.7">
         <path d="M12 2H34L23 14Z" fill="#dbeaf8" stroke="#1859b4"/><path d="M12 33H34L23 19Z" fill="#e1e9ec" stroke="#314c5b"/>
         <path d="M23 14Q13 14 9 23M23 14Q33 14 37 23" fill="none" stroke="#007674"/></svg>
-        <span>Two tips collide. Why does Newton stop at a saddle? →</span></a>
+        <span>Two tips collide at a saddle →</span></a>
+      <a class="plot-link" href="?case=planar"><svg viewBox="0 0 46 35" aria-hidden="true" stroke-width="1.7">
+        <path d="M5 2H41V10H5Z" fill="#b5d8ff" stroke="#1859b4"/><path d="M9 13H37L33 18L27 19L25 32H21L19 19L13 18Z" fill="#ffdbc7" stroke="#ad5126"/>
+        <path d="M1 22H16V28H1ZM30 22H45V28H30Z" fill="#e1e9ec" stroke="#314c5b"/></svg>
+        <span>Press, squeeze, twist and wind in 2D →</span></a>
       <details class="findings"><summary>When does a hard example carry over to the other material?</summary>
         <div>
           <p><a href="?case=survey&amp;metric=difference&amp;cut=0.25">Changing the time step</a> strongly changed the motion in both laws for 213 of 243 sensitive neo-Hookean examples. With a stricter cutoff the overlap fell to 10 of 20. The meshes and stiffness at rest were matched.</p>
@@ -53,7 +58,7 @@
       <div class="columns">
         <div><h3>Two kinds of step</h3>
           <p>PolyFEM advances physical time by <b>h</b> with implicit Euler. Within each solve, PolySolve tries a fraction <b>α</b> of a Newton direction, halving until Armijo accepts. A tiny α may still produce a large displacement. A small residual can still leave a poor trajectory.</p>
-          <p>Replays use the upstream WebAssembly engine, lumped unit density, P1 triangles and zero gravity. Only the two-tip experiment uses contact. Only converging loads applies external forces. Motion shows saved physical frames. Off-axis previews use an independent two-coordinate solver through the first turn. Newton shows accepted iterates in a single solve. Select Replay to run the full experiment in v1. Longer runs may take a few seconds.</p></div>
+          <p>Replays use the upstream WebAssembly engine, lumped unit density, P1 triangles and zero gravity. The two-tip study and the planar press and wringing experiments use contact. Only converging loads applies external forces. Motion shows saved physical frames. Off-axis previews use an independent two-coordinate solver through the first turn. Newton shows accepted iterates in a single solve. Select Replay to run the full experiment in v1. Longer runs may take a few seconds.</p></div>
         <div><h3>Matching the material laws</h3>
           <p>Let C = FᵀF, J = det F and L = (tr C − 2)/2 − log J. Corrected squared strain uses ‖C − I‖² + μL. Neo-Hookean uses GL + λ(log J)²/2. All energies require J &gt; 0.</p>
           <p>Taking G = 4 + μ and ν = 0 matches the full linearized tensor at rest. The optional ν = 0.3 comparison sets G = (8 + 2μ)/3.5 to match vertical stiffness only. Large compression can separate these laws sharply.</p></div>
