@@ -390,14 +390,20 @@ function render() {
 
 async function start() {
   const view=query.get('case');
-  if (view==='potential' || view==='contact') {
-    document.title=(view==='potential'?'Triangle potential':'Two tips collide')+' · ParaWeb';
+  const views={
+    potential:['Triangle potential',()=>import('./potential-view.js')],
+    contact:['Two tips collide',()=>import('./contact/view.js')],
+    planar:['Press and wring in 2D',()=>import('./planar/view.js')],
+  };
+  if (Object.hasOwn(views,view)) {
+    const [title,load]=views[view];
+    document.title=title+' · ParaWeb';
     if (view==='potential') document.querySelector('.potential-link').setAttribute('aria-current','page');
     document.querySelector('nav a[href="#method"]').hidden=true;
     $('method').hidden=true;
     $(view).hidden=false;
-    const {mount}=view==='potential' ? await import('./potential-view.js') : await import('./contact/view.js');
-    mount($(view),query);
+    const {mount}=await load();
+    await mount($(view),query);
     return;
   }
   $('home').hidden=!!panel;

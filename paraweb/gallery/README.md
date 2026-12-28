@@ -1,6 +1,6 @@
 # [Dynamics gallery](https://lemma-farm.github.io/paraweb/gallery/)
 
-These paired experiments ask when a difficult neo-Hookean example stays difficult under trace-corrected squared strain. Every gallery replay uses the upstream WebAssembly engine, implicit Euler, P1 triangles of unit density, lumped mass, SparseLU and ordinary Armijo halving. The Newton cap is 50. Gravity is off. Only the two-tip study uses contact. Only the converging loads family applies external forces.
+These paired experiments ask when a difficult neo-Hookean example stays difficult under trace-corrected squared strain. Every gallery replay uses the upstream WebAssembly engine, implicit Euler, P1 triangles of unit density, lumped mass, SparseLU and ordinary Armijo halving. The Newton cap is 50. Gravity is off. The two-tip and planar studies use contact. Only the converging loads family applies external forces.
 
 We separate three questions.
 
@@ -9,6 +9,45 @@ We separate three questions.
 * How small a physical step h does the motion need?
 
 The numerical search is finite. A single triangle already exhibits all three problems. Taking a parameter close to cancellation or increasing the kick can make the sample extremes arbitrarily misleading as estimates of a universal worst case.
+
+## [Press and wring in 2D](https://lemma-farm.github.io/paraweb/gallery/?case=planar)
+
+The [IPC squeeze-out](https://ipc-sim.github.io/) suggests a planar slot. The [C-IPC twisted cylinder](https://ipc-sim.github.io/C-IPC/) combines shear, layer contact and out-of-plane buckling. Here the annulus and curled strip isolate two parts of that motion. We model elastic solids in the plane, with free motion after an initial kick, frictionless IPC contact and fixed supports where shown. There is no shell bending or prescribed rotation. We match the full tangent at rest using neo-Hookean G = 5, ν = 0 and corrected squared strain μ = 1.
+
+* [Flat press](https://lemma-farm.github.io/paraweb/gallery/?case=planar&demo=press) has four triangles. The plate deforms too. We measure the block’s mean top height minus mean bottom height.
+* [Slot](https://lemma-farm.github.io/paraweb/gallery/?case=planar&demo=slot) has 14 triangles including four in the fixed supports. Depth is the farthest any block vertex descends below their top plane. The plate and block share a competing choice between spreading horizontally and stretching into the slot. The regular triangulation has a preferred diagonal, so asymmetry alone is no evidence for spontaneous symmetry breaking.
+* [Twist](https://lemma-farm.github.io/paraweb/gallery/?case=planar&demo=ring) has 12 triangles. The angle follows one inner vertex about the center. This discretization allows the inner rim to shrink as well as rotate.
+* [Winding](https://lemma-farm.github.io/paraweb/gallery/?case=planar&demo=coil) has 18 triangles in a strip and two in an optional fixed post. Curling a straight strip through 340° produces an initial strain. One end is fixed. The rest starts with inward speed 1.2 times its tangential speed. At each saved frame we measure the closest strip–post gap and the smallest distance from a strip vertex to a strip boundary edge whose endpoints are both at least three stations away along the strip. A green circle marks a minimum below the barrier activation distance of 0.026. These are geometric measurements. A close approach does not imply sticking or give a force.
+
+At slot width 0.44 the ordering of maximum depths holds on all six grids. The depths themselves change substantially. Each column pair below covers the same 0.35 seconds.
+
+| Step | Neo-Hookean depth | Corrected depth | Peak directions, neo | Peak directions, corrected |
+| --- | ---: | ---: | ---: | ---: |
+| h = 0.35/18 | 0.742 | 0.202 | 12 | 12 |
+| h/2 | 0.679 | 0.202 | 6 | 10 |
+| h/4 | 0.584 | 0.209 | 10 | 12 |
+| h/8 | 0.502 | 0.201 | 3 | 4 |
+| h/16 | 0.458 | 0.374 | 2 | 2 |
+| h/32 | 0.916 | 0.519 | 2 | 3 |
+
+At tolerance 10⁻⁹, neo-Hookean still jumps from 0.459 to 0.922 on the last halving. Corrected strain reaches 0.589 at h/32. The sensitivity of the trajectory warrants caution even when Newton takes very few steps. These experiments establish neither a converged time history nor a spatial convergence result.
+
+### Reproduce the planar studies
+
+Run from the repository root with the checked-in WebAssembly engine.
+
+```sh
+node paraweb/gallery/planar/record.mjs
+node paraweb/gallery/planar/neighbors.mjs
+node paraweb/gallery/planar/tolerance.mjs
+node --test paraweb/tests/planar.test.mjs
+```
+
+[Saved trajectories](planar/results.bin) contain 144 runs as gzip-compressed JSON. The first stored frame is at one step. The initial pose comes from [scenes.js](planar/scenes.js). The factor divides the base step and multiplies the step count. The change field is the maximum Frobenius difference between deformation gradients at coincident times across all elements and the preceding grid. Peak counts Newton directions in the busiest physical step. The replay link opens the smallest accepted fraction α above a residual of 10⁻⁶, defaulting to the first trial when every such update used a full step. [Tighter tolerance results](planar/tolerance.json) cover the two finest slot grids.
+
+For each default scene, [the sampler](planar/neighbors.mjs) makes 24 paired variants on h and h/2 using identical draws for both laws. It adds independent uniform velocity offsets in disks of radius 15% of each vertex speed. Independent displacements of free vertices in the rest and initial meshes are scaled together. For each triangle both relative shape maps A satisfy ‖A − I‖₂ ≤ 0.15 and the relative deformation S = F′F⁻¹ satisfies ‖SᵀS − I‖₂ ≤ 0.15. Vertex displacements are also capped at 0.01 for the strip and 0.02 elsewhere to preserve gaps. The same strip variants are rerun with the post removed. Index −1 in the control is the unperturbed strip.
+
+Data for the [press](planar/press.json), [slot](planar/slot.json), [ring](planar/ring.json), [winding](planar/coil.json) and [winding without a post](planar/no-post.json) support the observations on the page. These are local samples around fixed settings. The 24 pairs reuse the same draws across time grids.
 
 ## [Two tips collide](https://lemma-farm.github.io/paraweb/gallery/?case=contact)
 
